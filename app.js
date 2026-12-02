@@ -114,6 +114,15 @@
   function bumpIdle() { clearTimeout(idleT); idleT = setTimeout(() => { if (!$('#app').hidden) { logout(); toast('Log keluar automatik (tiada aktiviti 15 minit).'); } }, IDLE_MS); }
   ['click', 'keydown', 'touchstart', 'scroll'].forEach((ev) => window.addEventListener(ev, bumpIdle, { passive: true }));
 
+  // saiz teks (diingati per peranti: telefon & PC boleh berbeza). Semua font dlm CSS ikut rem.
+  const FONT_SIZES = [[0.875, 'Kecil'], [1, 'Biasa'], [1.125, 'Sederhana'], [1.25, 'Besar'], [1.375, 'Sangat besar']];
+  const fontScale = () => { try { const v = Number(localStorage.getItem('zf-font')); return FONT_SIZES.some(([s]) => s === v) ? v : 1; } catch (_) { return 1; } };
+  function setFontScale(v) {
+    document.documentElement.style.fontSize = v === 1 ? '' : (v * 100) + '%';
+    try { localStorage.setItem('zf-font', String(v)); } catch (_) {}
+  }
+  setFontScale(fontScale());
+
   // privacy blur (diingati per peranti)
   function setPrivate(on) {
     document.body.classList.toggle('private', on);
@@ -292,7 +301,7 @@
 
       <div class="card">
         <div class="card-h"><h2>Pindahan hari gaji</h2><span class="muted small">Berapa nak masuk ke setiap akaun bila gaji masuk</span></div>
-        <div class="grid g4">
+        <div class="grid fit">
           ${accts.map(({ a, its, total }) => `
             <div class="card acct" style="--acct:${esc(a.color)}">
               <div class="row"><b class="grow">${esc(a.code)}</b><span class="muted small">${esc(a.role || '')}</span></div>
@@ -1690,7 +1699,16 @@
   // ================= TETAPAN =================
   function renderSettings(v) {
     const sp = split();
+    const fs = fontScale();
     v.innerHTML = `
+      <div class="card"><div class="card-h"><h2>Paparan</h2><span class="muted small">disimpan untuk peranti ini sahaja</span></div>
+        <div class="stack">
+          <div><b>Saiz teks</b> <span class="muted small">· ${FONT_SIZES.find(([s]) => s === fs)[1]} (${Math.round(fs * 100)}%)</span></div>
+          <div class="fs-opts" role="radiogroup" aria-label="Saiz teks">
+            ${FONT_SIZES.map(([s, l]) => `<button type="button" class="fs-opt ${s === fs ? 'on' : ''}" role="radio" aria-checked="${s === fs}" data-fs="${s}"><b style="font-size:${s * 1.15}rem">Aa</b><span>${l}</span></button>`).join('')}
+          </div>
+          <div class="fs-preview"><div class="kpi"><div class="lbl">Contoh · Pendapatan bulanan</div><div class="val">${amt(income())}</div><div class="sub">Begini rupa teks dalam app selepas ditukar.</div></div></div>
+        </div></div>
       <div class="grid g2">
         <div class="card"><div class="card-h"><h2>Pendapatan &amp; peraturan bajet</h2></div>
           <form id="setForm" class="stack">
@@ -1714,6 +1732,7 @@
               <button class="btn ghost sm" data-edit-acct="${a.id}">Edit</button></td></tr>`).join('')}
         </tbody></table></div></div>
       <div id="auditBox"></div>`;
+    $$('[data-fs]', v).forEach((b) => (b.onclick = () => { setFontScale(Number(b.dataset.fs)); renderSettings(v); toast('Saiz teks: ' + b.querySelector('span').textContent); }));
     $('#setForm').onsubmit = async (e) => {
       e.preventDefault(); const fd = new FormData(e.target);
       const s = Object.fromEntries(Object.keys(BUCKETS).map((k) => [k, Number(fd.get(k))]));
