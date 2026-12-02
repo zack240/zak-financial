@@ -10,7 +10,7 @@
 <link rel="icon" type="image/png" sizes="512x512" href="favicon-512.png">
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=15">
+<link rel="stylesheet" href="styles.css?v=16">
 </head>
 <body>
 
@@ -43,25 +43,49 @@
 </main>
 
 <!-- ===== App ===== -->
-<div id="app" hidden>
-  <header class="top">
+<svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-dash" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></symbol>
+  <symbol id="i-rekod" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 11l1.5 1.5L13 10M9 16h6"/></symbol>
+  <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol>
+  <symbol id="i-item" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></symbol>
+  <symbol id="i-loan" viewBox="0 0 24 24"><path d="M3 21h18M3 10h18M12 3l9 5H3l9-5zM6 10v8M10 10v8M14 10v8M18 10v8"/></symbol>
+  <symbol id="i-gaji" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 10h20M6 15h4"/><path d="M6 6V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v1"/></symbol>
+  <symbol id="i-cukai" viewBox="0 0 24 24"><path d="M5 3h14v18l-2.5-1.5L14 21l-2-1.5-2 1.5-2.5-1.5L5 21V3z"/><path d="M9 14l6-6"/><circle cx="9.5" cy="8.5" r=".8"/><circle cx="14.5" cy="13.5" r=".8"/></symbol>
+  <symbol id="i-whatif" viewBox="0 0 24 24"><path d="M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3"/><path d="M7 15h10"/></symbol>
+  <symbol id="i-set" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-eyeoff" viewBox="0 0 24 24"><path d="M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-2.2 3.2M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M2 2l20 20"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></symbol>
+</svg>
+<div id="app" class="shell" hidden>
+  <header class="mtop">
+    <button class="icon-btn" id="sideOpen" aria-label="Buka menu"><svg class="ico"><use href="#i-menu"/></svg></button>
     <div class="brand"><span class="brand-mark">ZF</span><span>Zak Financial</span></div>
-    <nav class="tabs" id="tabs">
-      <button data-view="ringkasan" class="on">Ringkasan</button>
-      <button data-view="rekod">Rekod</button>
-      <button data-view="matlamat">Matlamat</button>
-      <button data-view="item">Item</button>
-      <button data-view="pinjaman">Pinjaman</button>
-      <button data-view="gaji">Gaji</button>
-      <button data-view="cukai">Cukai</button>
-      <button data-view="whatif">What If</button>
-      <button data-view="tetapan">Tetapan</button>
-    </nav>
-    <div class="top-actions">
-      <button class="btn ghost sm" id="privacyBtn" title="Sorok / tunjuk amaun">Sorok RM</button>
-      <button class="btn ghost sm" id="logoutBtn">Keluar</button>
-    </div>
+    <span class="mtop-title" id="mtopTitle">Ringkasan</span>
   </header>
+  <div class="side-backdrop" id="sideBackdrop"></div>
+  <aside class="side" id="side" aria-label="Navigasi">
+    <button class="side-toggle" id="sideToggle" aria-label="Kecilkan / besarkan menu" title="Kecilkan / besarkan"><svg class="ico"><use href="#i-chev"/></svg></button>
+    <div class="side-head"><div class="brand"><span class="brand-mark">ZF</span><span class="nl">Zak Financial</span></div></div>
+    <nav class="tabs" id="tabs">
+      <button data-view="ringkasan" class="on" title="Ringkasan"><svg class="ico"><use href="#i-dash"/></svg><span class="nl">Ringkasan</span></button>
+      <button data-view="rekod" title="Rekod"><svg class="ico"><use href="#i-rekod"/></svg><span class="nl">Rekod</span></button>
+      <button data-view="matlamat" title="Matlamat"><svg class="ico"><use href="#i-target"/></svg><span class="nl">Matlamat</span></button>
+      <button data-view="item" title="Item"><svg class="ico"><use href="#i-item"/></svg><span class="nl">Item</span></button>
+      <button data-view="pinjaman" title="Pinjaman"><svg class="ico"><use href="#i-loan"/></svg><span class="nl">Pinjaman</span></button>
+      <button data-view="gaji" title="Gaji"><svg class="ico"><use href="#i-gaji"/></svg><span class="nl">Gaji</span></button>
+      <button data-view="cukai" title="Cukai"><svg class="ico"><use href="#i-cukai"/></svg><span class="nl">Cukai</span></button>
+      <button data-view="whatif" title="What If"><svg class="ico"><use href="#i-whatif"/></svg><span class="nl">What If</span></button>
+      <span class="nav-gap"></span>
+      <button data-view="tetapan" title="Tetapan"><svg class="ico"><use href="#i-set"/></svg><span class="nl">Tetapan</span></button>
+    </nav>
+    <div class="side-foot">
+      <button class="nav-btn" id="privacyBtn" title="Sorok / tunjuk amaun"><svg class="ico"><use href="#i-eyeoff"/></svg><span class="nl">Sorok RM</span></button>
+      <button class="nav-btn" id="logoutBtn" title="Keluar"><svg class="ico"><use href="#i-out"/></svg><span class="nl">Keluar</span></button>
+    </div>
+  </aside>
   <main id="view" class="view"></main>
   <div id="toast" class="toast" hidden></div>
 </div>
@@ -71,6 +95,6 @@
 <script src="vendor/supabase.js"></script>
 <script src="config.js?v=2"></script>
 <script src="payslip-parse.js?v=1"></script>
-<script src="app.js?v=28"></script>
+<script src="app.js?v=29"></script>
 </body>
 </html>

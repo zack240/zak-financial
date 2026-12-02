@@ -117,7 +117,8 @@
   // privacy blur (diingati per peranti)
   function setPrivate(on) {
     document.body.classList.toggle('private', on);
-    $('#privacyBtn').textContent = on ? 'Tunjuk RM' : 'Sorok RM';
+    $('#privacyBtn').innerHTML = `<svg class="ico"><use href="#${on ? 'i-eye' : 'i-eyeoff'}"/></svg><span class="nl">${on ? 'Tunjuk RM' : 'Sorok RM'}</span>`;
+    $('#privacyBtn').title = on ? 'Tunjuk amaun' : 'Sorok amaun';
     try { localStorage.setItem('zf-private', on ? '1' : '0'); } catch (_) {}
   }
   $('#privacyBtn').addEventListener('click', () => setPrivate(!document.body.classList.contains('private')));
@@ -171,11 +172,29 @@
     render();
   }
 
-  function goView(view) { S.view = view; $$('#tabs button').forEach((x) => x.classList.toggle('on', x.dataset.view === view)); render(); window.scrollTo(0, 0); }
+  // ---------- side navbar: anak panah besar/kecil (desktop, diingati per peranti) · laci (telefon) ----------
+  const isPhone = () => window.matchMedia('(max-width: 760px)').matches;
+  const setDrawer = (on) => $('#app').classList.toggle('drawer', on);
+  function setCollapsed(on) {
+    $('#app').classList.toggle('collapsed', on);
+    $('#sideToggle').setAttribute('aria-expanded', String(!on));
+    try { localStorage.setItem('zf-side', on ? '1' : '0'); } catch (_) {}
+  }
+  try { setCollapsed(localStorage.getItem('zf-side') === '1'); } catch (_) { setCollapsed(false); }
+  $('#sideToggle').addEventListener('click', () => (isPhone() ? setDrawer(false) : setCollapsed(!$('#app').classList.contains('collapsed'))));
+  $('#sideOpen').addEventListener('click', () => setDrawer(true));
+  $('#sideBackdrop').addEventListener('click', () => setDrawer(false));
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape') setDrawer(false); });
+
+  function goView(view) {
+    S.view = view;
+    $$('#tabs button').forEach((x) => x.classList.toggle('on', x.dataset.view === view));
+    $('#mtopTitle').textContent = $(`#tabs button[data-view="${view}"]`)?.title || '';
+    setDrawer(false); render(); window.scrollTo(0, 0);
+  }
   $('#view').addEventListener('click', (e) => { const g = e.target.closest('[data-goto]'); if (g) goView(g.dataset.goto); });
   $('#tabs').addEventListener('click', (e) => {
-    const b = e.target.closest('button[data-view]'); if (!b) return;
-    S.view = b.dataset.view; $$('#tabs button').forEach((x) => x.classList.toggle('on', x === b)); render();
+    const b = e.target.closest('button[data-view]'); if (b) goView(b.dataset.view);
   });
 
   function render() {
