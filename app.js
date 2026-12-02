@@ -31,7 +31,7 @@
   const monthsBetween = (a, b) => { const x = new Date(a + 'T00:00:00'), y = new Date(b + 'T00:00:00'); return (y.getFullYear() - x.getFullYear()) * 12 + y.getMonth() - x.getMonth(); };
 
   const S = {
-    settings: {}, accounts: [], items: [], periods: [], entries: [], transfers: [], loans: [], payments: [], payslips: [], goals: [], whatIfScenarios: [],
+    settings: {}, accounts: [], items: [], periods: [], entries: [], transfers: [], loans: [], payments: [], payslips: [], goals: [], whatIfScenarios: [], taxClaims: [],
     view: 'ringkasan', periodId: null, matrix: true, wiCalcAmount: 0, // Rekod buka dalam Jadual penuh
   };
 
@@ -104,7 +104,7 @@
   $('#logoutBtn').addEventListener('click', logout);
   async function logout() {
     await sb.auth.signOut();
-    Object.assign(S, { settings: {}, accounts: [], items: [], periods: [], entries: [], transfers: [], loans: [], payments: [], payslips: [], goals: [], whatIfScenarios: [] });
+    Object.assign(S, { settings: {}, accounts: [], items: [], periods: [], entries: [], transfers: [], loans: [], payments: [], payslips: [], goals: [], whatIfScenarios: [], taxClaims: [] });
     $('#view').innerHTML = '';
     showLogin();
   }
@@ -125,7 +125,7 @@
 
   // ================= DATA =================
   async function loadAll() {
-    const [settings, accounts, items, periods, entries, transfers, loans, payments, payslips, goals, whatIfScenarios] = await Promise.all([
+    const [settings, accounts, items, periods, entries, transfers, loans, payments, payslips, goals, whatIfScenarios, taxClaims] = await Promise.all([
       q(sb.from('settings').select('*')),
       q(sb.from('accounts').select('*').order('sort')),
       q(sb.from('items').select('*').order('sort')),
@@ -137,6 +137,7 @@
       q(sb.from('payslips').select('*').order('month', { ascending: false })),
       q(sb.from('goals').select('*').order('sort')),
       q(sb.from('what_if_scenarios').select('*').order('created_at', { ascending: false })),
+      q(sb.from('tax_claims').select('*').order('claim_date', { ascending: false })),
     ]);
     periods.sort((a, b) => b.month.localeCompare(a.month));
     payslips.sort((a, b) => b.month.localeCompare(a.month));
@@ -144,7 +145,8 @@
     items.sort(itemOrder);
     S.settings = Object.fromEntries(settings.map((r) => [r.key, r.value]));
     goals.sort((a, b) => a.sort - b.sort);
-    Object.assign(S, { accounts, items, periods, entries, transfers, loans, payments, payslips, goals, whatIfScenarios });
+    taxClaims.sort((a, b) => b.claim_date.localeCompare(a.claim_date) || String(b.created_at).localeCompare(String(a.created_at)));
+    Object.assign(S, { accounts, items, periods, entries, transfers, loans, payments, payslips, goals, whatIfScenarios, taxClaims });
     if (!S.periodId || !periods.find((p) => p.id === S.periodId)) S.periodId = periods[0]?.id || null;
   }
 
@@ -169,6 +171,8 @@
     render();
   }
 
+  function goView(view) { S.view = view; $$('#tabs button').forEach((x) => x.classList.toggle('on', x.dataset.view === view)); render(); window.scrollTo(0, 0); }
+  $('#view').addEventListener('click', (e) => { const g = e.target.closest('[data-goto]'); if (g) goView(g.dataset.goto); });
   $('#tabs').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-view]'); if (!b) return;
     S.view = b.dataset.view; $$('#tabs button').forEach((x) => x.classList.toggle('on', x === b)); render();
@@ -176,10 +180,17 @@
 
   function render() {
     const v = $('#view');
-    ({ ringkasan: renderSummary, rekod: renderRecord, matlamat: renderGoals, item: renderItems, pinjaman: renderLoans, gaji: renderPayslips, whatif: renderWhatIf, tetapan: renderSettings })[S.view](v);
+    ({ ringkasan: renderSummary, rekod: renderRecord, matlamat: renderGoals, item: renderItems, pinjaman: renderLoans, gaji: renderPayslips, cukai: renderTax, whatif: renderWhatIf, tetapan: renderSettings })[S.view](v);
   }
 
   // ================= RINGKASAN =================
+  function taxNudge() { // Okt-Dis: baki had pelepasan tahun semasa
+    const d = new Date(), y = d.getFullYear();
+    if (d.getMonth() < 9 || !RELIEFS[y] || !S.payslips.some((s) => s.month.startsWith(String(y)))) return '';
+    const T = taxCalc(y, true), rooms = yearEndRooms(T);
+    return `<div class="card row payday-bar"><span class="grow"><b>Cukai YA ${y}</b> <span class="muted small">Anggaran ${rm(T.tax)}${rooms.length ? ' · baki had ' + rooms.slice(0, 3).map(([n, r]) => `${esc(n)} ${rm(r)}`).join(', ') : ''} · simpan resit sebelum 31 Dis.</span></span><button class="btn sm" data-goto="cukai">Buka Cukai</button></div>`;
+  }
+
   function renderSummary(v) {
     const inc = income();
     const items = activeSelfItems();
@@ -222,6 +233,7 @@
     v.innerHTML = `
       ${diff < 0 ? `<div class="alert bad"><b>Peruntukan melebihi gaji sebanyak ${amt(-diff)}.</b> Jumlah item aktif ${amt(total)} berbanding pendapatan ${amt(inc)}. Kurangkan item atau ambil dari baki bulan lepas.</div>` : ''}
       <div class="card row payday-bar"><span class="grow"><b>Hari gaji?</b> <span class="muted small">Import slip PDF dulu, kemudian semak Pelan vs Realiti.${S.payslips[0] ? ` Slip terakhir: ${monthLabel(S.payslips[0].month)}.` : ''}</span></span><button class="btn primary sm" id="sumImportSlip">Import slip gaji (PDF)</button></div>
+      ${taxNudge()}
       <div class="grid g4">
         <div class="card kpi"><div class="lbl">Pendapatan bulanan</div><div class="val">${amt(inc)}</div><div class="sub">Gaji masuk ${esc(S.accounts.find((a) => /gaji/i.test(a.role || ''))?.code || '')}</div></div>
         <div class="card kpi"><div class="lbl">Jumlah peruntukan</div><div class="val">${amt(total)}</div><div class="sub">${items.length} item aktif</div></div>
@@ -1225,11 +1237,10 @@
           <td class="r">${amt(round2(num(s.socso) + num(s.eis)))}</td><td class="r">${num(s.skbbk) ? amt(s.skbbk) : '—'}</td><td class="r">${num(s.staff_house) ? amt(s.staff_house) : '—'}</td>
           <td class="small">${esc(s.position || '')}</td><td class="small muted">${esc(s.note || '')}</td><td class="r nowrap"><button class="btn ghost sm" data-pvr-slip="${s.month}">Pelan</button> <button class="btn ghost sm" data-edit-slip="${s.id}">Edit</button></td></tr>`).join('') || '<tr><td colspan="10" class="muted">Belum ada slip.</td></tr>'}
       </tbody></table></div></div>
-      ${ps.length ? '<div id="ebeBox"></div>' : ''}`;
+      ${ps.length ? '<div class="card row payday-bar"><span class="grow"><b>Anggaran cukai &amp; pelepasan</b> <span class="muted small">Pembantu e-BE kini dalam tab Cukai: penjejak had, resit, auto KWSP / PERKESO / Takaful.</span></span><button class="btn sm" data-goto="cukai">Buka Cukai</button></div>' : ''}`;
     $('#addSlip').onclick = () => slipDialog(null);
     $('#importSlip').onclick = () => $('#slipFile').click();
     $('#slipFile').onchange = (e) => { importSlips([...e.target.files]); e.target.value = ''; };
-    if (ps.length) renderEbe($('#ebeBox'));
     $$('[data-edit-slip]', v).forEach((b) => (b.onclick = () => slipDialog(S.payslips.find((s) => s.id === b.dataset.editSlip))));
     $$('[data-pvr-slip]', v).forEach((b) => (b.onclick = () => pvrDialog(b.dataset.pvrSlip)));
   }
@@ -1350,58 +1361,311 @@
     return round2(ci <= 35000 ? Math.max(0, t - 400) : t); // rebat individu RM400
   }
 
-  function renderEbe(box) {
-    const years = [...new Set(S.payslips.map((s) => s.month.slice(0, 4)))].sort().reverse();
-    if (!S.ebeYear || !years.includes(S.ebeYear)) S.ebeYear = years[0];
-    const yr = S.ebeYear;
-    const rows = S.payslips.filter((s) => s.month.startsWith(yr));
-    const n = rows.length, lastRow = rows[0];
-    const proj = S.ebeProj !== false && n < 12; // anggaran 12 bulan guna slip terakhir tahun tu
-    const tot = (k) => round2(rows.reduce((t, s) => t + num(s[k]), 0) + (proj ? (12 - n) * num(lastRow[k]) : 0));
-    const saved = S.settings['ebe_' + yr] || {};
-    const gross = tot('gross'), epf = tot('epf'), sosEis = round2(tot('socso') + tot('eis')), pcb = tot('pcb');
-    const life = num(saved.life), other = num(saved.other);
-    const rel = [
-      ['Individu', 9000, 9000],
-      ['KWSP (had RM4,000)', epf, Math.min(epf, 4000)],
-      ['PERKESO + EIS (had RM350)', sosEis, Math.min(sosEis, 350)],
-      ['Insurans hayat / takaful keluarga (had RM3,000)', life, Math.min(life, 3000)],
-      ['Pelepasan lain (anda isi)', other, other],
-    ];
-    const relief = round2(rel.reduce((t, r) => t + r[2], 0));
-    const ci = Math.max(0, round2(gross - relief));
-    const tax = taxOf(ci), bal = round2(tax - pcb);
-    const takaful = S.items.find((i) => i.active && /takaful/i.test(i.name));
-    box.innerHTML = `<div class="card"><div class="card-h"><h2>Pembantu e-BE ${yr}</h2>
-        <div class="row"><select id="ebeYear" aria-label="Tahun" style="width:auto">${years.map((y) => `<option ${y === yr ? 'selected' : ''}>${y}</option>`).join('')}</select>
-          ${n < 12 ? `<button class="btn ghost sm" id="ebeProj">${proj ? `Tunjuk ${n} bulan sebenar` : 'Anggaran 12 bulan'}</button>` : ''}</div></div>
-      <p class="muted small">${proj ? `Anggaran setahun: ${n} slip sebenar + ${12 - n} bulan ikut slip ${monthLabel(lastRow.month)}.` : `${n} slip sebenar.`}</p>
-      <div class="tbl-wrap"><table class="ebe"><tbody>
-        <tr><td><b>Pendapatan penggajian (kasar)</b></td><td class="r"><b>${amt(gross)}</b></td></tr>
-        ${rel.map(([l, raw, use]) => `<tr><td>− ${l}${raw !== use ? ` <span class="small muted">(sebenar ${rm(raw)})</span>` : ''}</td><td class="r">${amt(use)}</td></tr>`).join('')}
-        <tr><td><b>Pendapatan bercukai</b></td><td class="r"><b>${amt(ci)}</b></td></tr>
-        <tr><td>Anggaran cukai${ci <= 35000 ? ' (selepas rebat RM400)' : ''}</td><td class="r">${amt(tax)}</td></tr>
-        <tr><td>PCB dah dipotong</td><td class="r">${amt(pcb)}</td></tr>
-        <tr><td><b>${bal > 0 ? 'Anggaran perlu bayar' : bal < 0 ? 'Anggaran refund' : 'Baki'}</b></td><td class="r"><b class="${bal > 0 ? 'bad' : 'good'}">${amt(Math.abs(bal))}</b></td></tr>
-      </tbody></table></div>
-      <form id="ebeForm" class="grid g3" style="margin-top:12px">
-        <label>Takaful hayat setahun (RM)<input name="life" type="number" step="0.01" min="0" value="${life || ''}" placeholder="${takaful ? rm(num(takaful.amount) * 12).replace('RM', '') : '0'}"></label>
-        <label>Pelepasan lain (RM)<input name="other" type="number" step="0.01" min="0" value="${other || ''}" placeholder="0"></label>
-        <button class="btn" type="submit" style="align-self:end">Simpan pelepasan</button>
-      </form>
-      <ul class="muted small">
-        ${takaful ? `<li>${esc(takaful.name)} ${rm(takaful.amount)}/bulan = ${rm(num(takaful.amount) * 12)} setahun. Semak sijil: bahagian hayat masuk ruang hayat, bahagian perubatan masuk pelepasan insurans perubatan.</li>` : ''}
-        <li>Pelepasan lain contohnya gaya hidup (buku, gajet, internet), sukan dan pemeriksaan perubatan. Simpan resit 7 tahun.</li>
-        <li>SKBBK tak dimasukkan sebab kelayakan pelepasannya belum pasti.</li>
-        <li>Angka rasmi ikut Borang EA dari majikan (sebelum 28 Feb). Isi e-BE di MyTax sebelum 30 April. Kadar cukai ikut jadual YA2025, jadi ini anggaran sahaja.</li>
-      </ul></div>`;
-    $('#ebeYear').onchange = (e) => { S.ebeYear = e.target.value; renderEbe(box); };
-    if ($('#ebeProj')) $('#ebeProj').onclick = () => { S.ebeProj = !proj; renderEbe(box); };
-    $('#ebeForm').onsubmit = async (e) => {
-      e.preventDefault(); const fd = new FormData(e.target);
-      await q(sb.from('settings').upsert({ key: 'ebe_' + yr, value: { life: num(fd.get('life')), other: num(fd.get('other')) } }));
-      await reload(); toast('Pelepasan ' + yr + ' disimpan.');
+  // ================= CUKAI =================
+  // Katalog pelepasan ikut tahun taksiran (maklumat awam LHDN). Tahun lama TAK diubah bila had dipinda — tambah tahun baru sahaja.
+  // YA2025: hasil.gov.my + Borang BE 2025 (kod G rasmi). YA2026: Akta Kewangan 2025 (Akta 874); kod BE 2026 = jangkaan.
+  const TAX_GROUPS = { individu: 'Individu & Keluarga', kesihatan: 'Kesihatan & Perubatan', gaya: 'Gaya Hidup & Sukan', insurans: 'Insurans & Caruman', anak: 'Anak' };
+  const R25 = [
+    { k: 'individual', g: 'individu', n: 'Individu & saudara tanggungan', lim: 9000, be: 'G1', fixed: true, note: 'Diberi automatik.' },
+    { k: 'disabled_individual', g: 'individu', n: 'Individu kurang upaya', lim: 7000, be: 'G4' },
+    { k: 'education_self', g: 'individu', n: 'Yuran pengajian (sendiri)', lim: 7000, be: 'G5', note: 'Bawah sarjana: undang-undang, perakaunan, kewangan Islam, teknikal, vokasional, industri, saintifik, teknologi. Sarjana / PhD: semua bidang.',
+      sub: [{ k: 'upskill', n: 'Kursus peningkatan kemahiran', lim: 2000 }] },
+    { k: 'spouse', g: 'individu', n: 'Suami / isteri / alimoni', lim: 4000, be: 'G14', note: 'Pasangan tiada pendapatan atau taksiran bersama.' },
+    { k: 'disabled_spouse', g: 'individu', n: 'Suami / isteri kurang upaya', lim: 6000, be: 'G15' },
+    { k: 'first_home', g: 'individu', n: 'Faedah pinjaman rumah pertama', lim: 7000, be: 'G22', note: 'SPA 1 Jan 2025 – 31 Dis 2027, satu unit, diduduki sendiri. Had RM7,000 (rumah ≤ RM500k) atau RM5,000 (RM500k–750k).' },
+    { k: 'medical', g: 'kesihatan', n: 'Perbelanjaan perubatan (diri, pasangan, anak)', lim: 10000, be: 'G6', note: 'Penyakit serius & rawatan kesuburan masuk terus. Had kecil di bawah berkongsi had RM10,000 ini.',
+      sub: [{ k: 'vaccine', n: 'Vaksinasi', lim: 1000 }, { k: 'dental', n: 'Pergigian', lim: 1000 },
+        { k: 'medical_exam', n: 'Pemeriksaan penuh / kesihatan mental / ujian & kit kendiri', lim: 1000, be: 'G7' },
+        { k: 'child_ld', n: 'Anak kurang upaya pembelajaran (≤ 18)', lim: 6000, be: 'G8' }] },
+    { k: 'parents_medical', g: 'kesihatan', n: 'Perubatan ibu bapa / datuk nenek', lim: 8000, be: 'G2', note: 'Rawatan, pergigian, keperluan khas, penjaga (perlu pengesahan doktor).',
+      sub: [{ k: 'parents_exam', n: 'Pemeriksaan penuh termasuk vaksin', lim: 1000 }] },
+    { k: 'disability_equipment', g: 'kesihatan', n: 'Peralatan sokongan OKU', lim: 6000, be: 'G3', note: 'Untuk diri, pasangan, anak atau ibu bapa OKU.' },
+    { k: 'lifestyle', g: 'gaya', n: 'Gaya hidup', lim: 2500, be: 'G9', auto: 'internet', note: 'Buku / majalah, komputer, telefon pintar, tablet, bil internet atas nama sendiri, kursus kemahiran.' },
+    { k: 'sports', g: 'gaya', n: 'Gaya hidup – sukan', lim: 1000, be: 'G10', note: 'Peralatan sukan, sewa / fi masuk kemudahan, yuran pertandingan, keahlian gim.' },
+    { k: 'ev', g: 'gaya', n: 'Pengecasan EV & mesin kompos', lim: 2500, be: 'G21', note: 'Bukan untuk perniagaan. Mesin kompos sekali dalam YA 2025–2027.' },
+    { k: 'life_epf', g: 'insurans', n: 'Insurans hayat / takaful & KWSP', lim: 7000, be: 'G17', note: 'Had gabungan RM7,000.',
+      sub: [{ k: 'epf', n: 'KWSP (potongan pekerja)', lim: 4000, auto: 'epf' }, { k: 'life', n: 'Insurans hayat / takaful keluarga', lim: 3000, auto: 'life', note: 'Diri & pasangan sahaja.' }] },
+    { k: 'edu_med_ins', g: 'insurans', n: 'Insurans pendidikan & perubatan', lim: 4000, be: 'G19', auto: 'medins' },
+    { k: 'prs', g: 'insurans', n: 'Skim Persaraan Swasta (PRS) / anuiti tertangguh', lim: 3000, be: 'G18' },
+    { k: 'sspn', g: 'insurans', n: 'Simpanan bersih SSPN', lim: 8000, be: 'G13', note: 'Deposit tolak pengeluaran dalam tahun yang sama.' },
+    { k: 'socso', g: 'insurans', n: 'PERKESO (SOCSO + EIS)', lim: 350, be: 'G20', auto: 'perkeso' },
+    { k: 'child_u18', g: 'anak', n: 'Anak bawah 18 tahun', lim: 2000, be: 'G16a', perChild: true },
+    { k: 'child_preu', g: 'anak', n: 'Anak 18+ (A-Level / matrikulasi / pra-U)', lim: 2000, be: 'G16b', perChild: true },
+    { k: 'child_tertiary', g: 'anak', n: 'Anak 18+ (diploma ke atas)', lim: 8000, be: 'G16b', perChild: true },
+    { k: 'disabled_child', g: 'anak', n: 'Anak kurang upaya', lim: 8000, be: 'G16c', perChild: true, note: 'Tambahan RM8,000 jika belajar diploma ke atas.' },
+    { k: 'childcare', g: 'anak', n: 'Yuran taska / tadika', lim: 3000, be: 'G12', note: 'Anak ≤ 6 tahun. Suami atau isteri sahaja yang tuntut.' },
+    { k: 'breastfeeding', g: 'anak', n: 'Alatan penyusuan ibu', lim: 1000, be: 'G11', note: 'Pembayar cukai wanita, anak ≤ 2 tahun, sekali setiap 2 YA.' },
+  ];
+  function reliefYear(base, patch, add) { // salin katalog tahun lepas + pindaan
+    const L = JSON.parse(JSON.stringify(base));
+    const find = (k) => { for (const r of L) { if (r.k === k) return r; const s = (r.sub || []).find((x) => x.k === k); if (s) return s; } return null; };
+    for (const [k, p] of Object.entries(patch)) Object.assign(find(k), p);
+    for (const [after, r] of add) L.splice(L.findIndex((x) => x.k === after) + 1, 0, r);
+    return L;
+  }
+  const R26 = reliefYear(R25, {
+    education_self: { note: R25[2].note + ' Had kecil kursus kemahiran RM2,000 untuk YA 2026 belum disahkan LHDN.' },
+    vaccine: { note: 'Kini semua vaksin berdaftar NPRA.', isNew: true },
+    child_ld: { lim: 10000, isNew: true, note: 'Had dinaikkan dari RM6,000, tapi masih berkongsi had perubatan RM10,000.' },
+    parents_exam: { note: 'Vaksin mesti berdaftar NPRA.' },
+    ev: { n: 'EV, mesin kompos, pengisar sisa makanan & CCTV', isNew: true, note: 'Bukan perniagaan. Pengecasan EV setiap tahun; mesin kompos sekali dalam YA 2025–2027; pengisar sisa makanan & CCTV rumah sekali dalam YA 2026–2027. CCTV langganan tak layak.' },
+    life_epf: { isNew: true },
+    life: { note: 'Kini termasuk anak (bawah 18, belajar sepenuh masa, atau OKU) selain diri & pasangan.' },
+    childcare: { isNew: true, note: 'Taska / tadika: anak ≤ 6 tahun. Baharu: pusat jagaan berdaftar (Akta 506) untuk anak ≤ 12 tahun. Satu had RM3,000 setiap pembayar cukai; suami atau isteri sahaja.' },
+  }, [['sports', { k: 'tourism', g: 'gaya', n: 'Fi masuk tarikan pelancongan / kebudayaan & kesenian', lim: 1000, isNew: true, note: 'YA 2026 sahaja (Tahun Melawat Malaysia). Fi masuk sahaja, perlu resit; kriteria ditetapkan MOTAC.' }]]);
+  const RELIEFS = {
+    2025: { list: R25, beOfficial: true, src: 'hasil.gov.my + Borang BE 2025', deadline: '30 Apr 2026 (e-Filing +15 hari: 15 Mei 2026)' },
+    2026: { list: R26, beOfficial: false, src: 'Akta Kewangan 2025 (Akta 874). LHDN belum terbit jadual YA 2026', deadline: 'jangkaan 30 Apr 2027 (+15 hari e-Filing, belum disahkan)' },
+  };
+  const TELCO_RE = /celcom|digi|maxis|unifi|u ?mobile|yes ?4g|time fibre|internet/i;
+  const TAKAFUL_RE = /takaful|insurans/i;
+  const taxYears = () => Object.keys(RELIEFS).map(Number).sort((a, b) => b - a);
+  function defaultYa() {
+    const d = new Date(), y = d.getFullYear(), c = d.getMonth() < 4 ? y - 1 : y; // Jan-Apr = musim isi borang tahun lepas
+    return RELIEFS[c] ? c : taxYears()[0];
+  }
+  const taxCfg = (ya) => ({ takaful: 'life', lifePart: 0, internet: true, ...(S.settings['tax_' + ya] || {}) });
+
+  // nilai auto dari slip gaji + Rekod (entries 'done') untuk tahun itu
+  function taxAuto(ya, proj) {
+    const yr = String(ya), cfg = taxCfg(ya);
+    const slips = S.payslips.filter((s) => s.month.startsWith(yr));
+    const n = slips.length, last = slips[0];
+    const doProj = !!proj && ya === new Date().getFullYear() && n > 0 && n < 12; // unjuran hanya utk tahun semasa
+    const tot = (k) => round2(slips.reduce((t, s) => t + num(s[k]), 0) + (doProj ? (12 - n) * num(last[k]) : 0));
+    const pers = S.periods.filter((p) => p.month.startsWith(yr));
+    const paid = (re) => {
+      const its = S.items.filter((i) => re.test(i.name) && i.paid_by !== 'company');
+      let sum = 0, months = 0;
+      for (const p of pers) {
+        const done = S.entries.filter((e) => e.period_id === p.id && e.status === 'done' && its.some((i) => i.id === e.item_id));
+        if (done.length) months++;
+        sum += done.reduce((t, e) => t + num(e.amount ?? its.find((i) => i.id === e.item_id).amount), 0);
+      }
+      const missing = doProj ? Math.max(0, 12 - pers.length) : 0; // bulan belum dibuka = ikut amaun item aktif sekarang
+      const extra = missing * its.filter((i) => i.active).reduce((t, i) => t + num(i.amount), 0);
+      return { amt: round2(sum + extra), months, missing, names: its.filter((i) => i.active).map((i) => i.name) };
     };
+    const tk = paid(TAKAFUL_RE), net = paid(TELCO_RE);
+    let life = 0, medins = 0;
+    if (cfg.takaful === 'life') life = tk.amt;
+    else if (cfg.takaful === 'medins') medins = tk.amt;
+    else if (cfg.takaful === 'split') { life = Math.min(tk.amt, num(cfg.lifePart)); medins = round2(tk.amt - life); }
+    return { n, doProj, last, gross: tot('gross'), pcb: tot('pcb'), epf: tot('epf'), perkeso: round2(tot('socso') + tot('eis')),
+      life, medins, internet: cfg.internet ? net.amt : 0, tk, net, cfg };
+  }
+
+  function taxCalc(ya, proj) {
+    const cat = RELIEFS[ya], A = taxAuto(ya, proj);
+    const claims = S.taxClaims.filter((c) => c.ya === ya);
+    const sumK = (k) => round2(claims.filter((c) => c.relief_key === k).reduce((t, c) => t + num(c.amount), 0));
+    const autoOf = (x) => (x.auto ? num(A[x.auto]) : 0);
+    const rows = cat.list.map((r) => {
+      const subs = (r.sub || []).map((s) => { const claimed = sumK(s.k), auto = autoOf(s), raw = round2(claimed + auto); return { ...s, claimed, auto, raw, used: round2(Math.min(raw, s.lim)) }; });
+      const claimed = sumK(r.k), auto = autoOf(r);
+      const direct = r.fixed ? r.lim : round2(claimed + auto);
+      const capped = direct + subs.reduce((t, s) => t + s.used, 0);
+      const used = round2(r.perChild ? capped : Math.min(capped, r.lim));
+      return { ...r, subs, claimed, auto, raw: round2(direct + subs.reduce((t, s) => t + s.raw, 0)), used, room: r.perChild ? null : round2(r.lim - used) };
+    });
+    const relief = round2(rows.reduce((t, r) => t + r.used, 0));
+    const ci = Math.max(0, round2(A.gross - relief));
+    const tax = taxOf(ci);
+    return { ya, cat, A, rows, claims, relief, ci, tax, bal: round2(tax - A.pcb), save1k: round2(tax - taxOf(Math.max(0, ci - 1000))) };
+  }
+  const reliefName = (ya, k) => { for (const r of RELIEFS[ya]?.list || []) { if (r.k === k) return r.n; const s = (r.sub || []).find((x) => x.k === k); if (s) return `${r.n} › ${s.n}`; } return k; };
+
+  function yearEndRooms(T) { // baki had yang biasa dipakai, untuk peringatan hujung tahun
+    const out = [];
+    for (const r of T.rows) {
+      if (['lifestyle', 'sports', 'tourism'].includes(r.k) && r.room > 0) out.push([r.n, r.room]);
+      for (const s of r.subs) if (s.k === 'medical_exam' && s.lim - s.used > 0 && r.room > 0) out.push([s.n, round2(Math.min(s.lim - s.used, r.room))]);
+    }
+    return out;
+  }
+
+  function renderTax(v) {
+    if (!S.taxYa || !RELIEFS[S.taxYa]) S.taxYa = defaultYa();
+    const ya = S.taxYa, now = new Date(), curYear = now.getFullYear();
+    const proj = S.taxProj !== false;
+    const T = taxCalc(ya, proj), A = T.A, cat = T.cat;
+    const rebateRoom = round2(35000 - T.ci);
+    const showYearEnd = ya === curYear && now.getMonth() >= 9;
+    const rooms = showYearEnd ? yearEndRooms(T) : [];
+    const daysLeft = Math.ceil((new Date(curYear, 11, 31) - now) / 86400000);
+    const be = (x) => (x.be ? `<span class="be">${x.be}${cat.beOfficial ? '' : '*'}</span>` : '');
+    const badge = (x) => (x.isNew ? ' <span class="tag-new">BAHARU</span>' : '');
+    const barRow = (x, lim, used, raw, sub) => {
+      const pct = lim ? Math.min(100, Math.round(used / lim * 100)) : 0;
+      const src = [x.claimed ? `tuntutan ${rm(x.claimed)}` : '', x.auto ? `auto ${rm(x.auto)}` : ''].filter(Boolean).join(' + ');
+      return `<div class="relief${sub ? ' sub' : ''}">
+        <div class="row"><b class="grow">${sub ? '› ' : ''}${esc(x.n)}${badge(x)} ${be(x)}</b>
+          <span class="nowrap">${amt(used)} <span class="muted small">/ ${rm(lim)}${x.perChild ? ' setiap anak' : ''}</span></span>
+          <button class="btn ghost sm" data-add-claim="${x.k}" title="Tambah tuntutan">+</button></div>
+        ${x.perChild ? '' : `<div class="bar"><i class="${raw > lim ? 'warn' : ''}" style="width:${pct}%"></i></div>`}
+        ${src || x.note ? `<div class="small muted">${src ? esc(src) + (raw > lim ? ` · lebih had ${rm(round2(raw - lim))}, tak dikira` : '') : ''}${src && x.note ? ' · ' : ''}${x.note ? esc(x.note) : ''}</div>` : ''}
+      </div>`;
+    };
+    const groups = Object.entries(TAX_GROUPS).map(([g, label]) => {
+      const rs = T.rows.filter((r) => r.g === g);
+      const used = round2(rs.reduce((t, r) => t + r.used, 0));
+      const open = rs.some((r) => r.used > 0 && !r.fixed) || g === 'gaya' || g === 'insurans';
+      return `<details class="card tax-group" ${open ? 'open' : ''}><summary><b>${label}</b><span class="muted small">${rs.length} pelepasan · ${amt(used)}</span></summary>
+        ${rs.map((r) => barRow(r, r.lim, r.used, r.raw) + r.subs.map((s) => barRow(s, s.lim, s.used, s.raw, true)).join('')).join('')}
+      </details>`;
+    }).join('');
+
+    // panduan e-Filing: had kecil yg ada kod sendiri (cth G7, G8) diasingkan dari induk
+    const guide = [['Pendapatan penggajian (ikut Borang EA)', A.gross, '']];
+    for (const r of T.rows) {
+      if (!r.used) continue;
+      const own = r.subs.filter((s) => s.be && s.used);
+      const ownSum = round2(own.reduce((t, s) => t + s.used, 0));
+      if (round2(r.used - ownSum) > 0) guide.push([r.n, round2(r.used - ownSum), r.be]);
+      own.forEach((s) => guide.push([s.n, s.used, s.be]));
+    }
+    guide.push(['Jumlah pelepasan', T.relief, ''], ['Pendapatan bercukai', T.ci, ''], ['PCB / potongan cukai bulanan', A.pcb, '']);
+
+    const tk = A.tk, cfg = A.cfg;
+    v.innerHTML = `
+      <div class="card row tax-top"><div class="pills grow" style="margin:0">${taxYears().map((y) => `<button class="pill ${y === ya ? 'on' : ''}" data-ya="${y}">YA ${y}</button>`).join('')}</div>
+        ${A.n && A.n < 12 && ya === curYear ? `<button class="btn ghost sm" id="taxProj">${proj ? `Tunjuk ${A.n} slip sebenar` : 'Anggaran 12 bulan'}</button>` : ''}
+        <button class="btn primary sm" id="addClaim">+ Tuntutan / resit</button></div>
+      <p class="muted small" style="margin:-4px 2px 0">Sumber had: ${esc(cat.src)}.${cat.beOfficial ? '' : ' * Kod medan BE ialah jangkaan; Borang BE ' + ya + ' biasanya keluar sekitar Mac ' + (ya + 1) + '.'} Tarikh akhir: ${esc(cat.deadline)}.</p>
+      ${!A.n ? `<div class="alert warn">Tiada slip gaji untuk ${ya}. Anggaran cukai perlukan slip (tab Gaji).</div>` : ''}
+      <div class="grid g4">
+        <div class="card kpi"><div class="lbl">Pendapatan kasar ${ya}</div><div class="val">${amt(A.gross)}</div><div class="sub">${A.doProj ? `${A.n} slip + ${12 - A.n} bulan anggaran` : `${A.n} slip sebenar`}</div></div>
+        <div class="card kpi"><div class="lbl">Jumlah pelepasan</div><div class="val good">${amt(T.relief)}</div><div class="sub">${T.claims.length} tuntutan + auto</div></div>
+        <div class="card kpi"><div class="lbl">Pendapatan bercukai</div><div class="val">${amt(T.ci)}</div><div class="sub">Kasar − pelepasan</div></div>
+        <div class="card kpi"><div class="lbl">Anggaran cukai</div><div class="val ${T.tax > 0 ? 'bad' : 'good'}">${amt(T.tax)}</div><div class="sub">${T.ci <= 35000 ? 'Selepas rebat RM400 · ' : ''}PCB ${rm(A.pcb)} · ${T.bal > 0 ? `perlu bayar ${rm(T.bal)}` : T.bal < 0 ? `refund ${rm(-T.bal)}` : 'tiada baki'}</div></div>
+      </div>
+
+      <div class="grid g2">
+        <div class="card"><div class="card-h"><h2>Ruang rebat RM400</h2><span class="muted small">had pendapatan bercukai RM35,000</span></div>
+          <div class="bar"><i class="${rebateRoom < 0 ? 'over' : rebateRoom < 3000 ? 'warn' : ''}" style="width:${Math.min(100, Math.round(T.ci / 35000 * 100))}%"></i></div>
+          <p class="small">${rebateRoom >= 0
+            ? `Pendapatan bercukai boleh naik <b>${amt(rebateRoom)}</b> lagi (≈ ${rm(rebateRoom / 12)} sebulan) sebelum rebat RM400 hilang.`
+            : `Dah lepas RM35,000 sebanyak ${amt(-rebateRoom)}, jadi rebat RM400 tak dapat.`}</p>
+          <p class="small ${T.save1k > 0 ? '' : 'muted'}">${T.save1k > 0
+            ? `Setiap RM1,000 pelepasan tambahan sekarang jimat <b>${rm(T.save1k)}</b> cukai.`
+            : `Cukai dah RM0, jadi pelepasan tambahan tak jimat duit tahun ini. Tetap simpan resit (audit LHDN 7 tahun), tapi jangan beli barang semata-mata untuk tuntut.`}</p></div>
+        <div class="card"><div class="card-h"><h2>Auto dari data</h2><span class="muted small">disimpan ikut YA ${ya}</span></div>
+          <ul class="small tight">
+            <li>KWSP ${amt(A.epf)} &amp; PERKESO+EIS ${amt(A.perkeso)} dari ${A.n} slip${A.doProj ? ' + anggaran' : ''}.</li>
+            <li>Takaful ${amt(tk.amt)} dari Rekod (${tk.months} bulan dah bayar${tk.missing ? ` + ${tk.missing} bulan anggaran` : ''})${tk.names.length ? `: ${tk.names.map(esc).join(', ')}` : ''}.</li>
+            <li>Telco / internet ${amt(A.net.amt)}${cfg.internet ? '' : ' (tak dikira)'} (${A.net.names.map(esc).join(', ') || 'tiada item'}) → Gaya hidup. Bil internet atas nama sendiri sahaja; bayaran Device Contract telefon juga layak.</li>
+          </ul>
+          <form id="taxCfgForm" class="grid g3">
+            <label>Takaful masuk ke<select name="takaful">
+              ${[['life', 'Insurans hayat (had 3k)'], ['medins', 'Insurans perubatan (had 4k)'], ['split', 'Bahagi dua'], ['off', 'Jangan kira']].map(([k, l]) => `<option value="${k}" ${cfg.takaful === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+            <label>Bahagian hayat setahun (RM)<input name="lifePart" type="number" step="0.01" min="0" value="${num(cfg.lifePart) || ''}" placeholder="jika Bahagi dua"></label>
+            <label class="row" style="align-self:end"><input type="checkbox" name="internet" ${cfg.internet ? 'checked' : ''} style="width:auto"> Kira telco</label>
+            <button class="btn sm" type="submit">Simpan</button>
+          </form>
+          <p class="muted small">Semak sijil takaful: bahagian hayat masuk Insurans hayat; kad perubatan / hospital masuk Insurans perubatan.</p></div>
+      </div>
+
+      ${showYearEnd ? `<div class="card"><div class="card-h"><h2>Peringatan hujung tahun</h2><span class="muted small">${daysLeft} hari lagi ke 31 Dis ${curYear}</span></div>
+        ${rooms.length ? rooms.map(([n, r]) => `<div class="relief"><div class="row"><span class="grow">${esc(n)}</span><span class="nowrap">baki ${amt(r)}</span></div></div>`).join('') : '<p class="muted small">Semua had biasa dah penuh.</p>'}
+        <p class="small ${T.save1k > 0 ? '' : 'muted'}">${T.save1k > 0 ? 'Belian yang memang dirancang (gajet, buku, gim, pemeriksaan kesihatan) lebih baik dibuat sebelum 31 Dis supaya masuk YA ini.' : 'Cukai anggaran RM0, jadi baki ini tak perlu dihabiskan. Kalau memang nak beli, buat sebelum 31 Dis dan simpan resit.'}</p></div>` : ''}
+
+      ${groups}
+
+      <div class="card"><div class="card-h"><h2>Tuntutan &amp; resit YA ${ya}</h2><span class="muted small">${T.claims.length} rekod · ${T.claims.filter((c) => c.receipt_path).length} resit</span></div>
+        <div class="tbl-wrap"><table><thead><tr><th>Tarikh</th><th>Kategori</th><th>Keterangan</th><th class="r">Amaun</th><th></th></tr></thead><tbody>
+          ${T.claims.map((c) => `<tr><td class="nowrap">${fmtDate(c.claim_date)}</td><td class="small">${esc(reliefName(ya, c.relief_key))}</td><td class="small">${esc(c.description || '')}</td><td class="r">${amt(c.amount)}</td>
+            <td class="r nowrap">${c.receipt_path ? `<button class="btn ghost sm" data-receipt="${c.id}">Resit</button> ` : '<span class="small bad">tiada resit</span> '}<button class="btn ghost sm" data-edit-claim="${c.id}">Edit</button></td></tr>`).join('') || '<tr><td colspan="5" class="muted">Belum ada tuntutan. Tekan "+ Tuntutan / resit" atau "+" pada kategori.</td></tr>'}
+        </tbody></table></div></div>
+
+      <div class="card"><div class="card-h"><h2>Panduan isi e-Filing BE ${ya}</h2><span class="muted small">MyTax · mytax.hasil.gov.my</span></div>
+        <div class="tbl-wrap"><table class="ebe"><tbody>
+          ${guide.map(([l, val, code]) => `<tr><td>${code ? `<span class="be">${code}${cat.beOfficial ? '' : '*'}</span> ` : ''}${esc(l)}</td><td class="r nowrap">${amt(val)} <button class="btn ghost sm" data-copy="${num(val).toFixed(2)}">Salin</button></td></tr>`).join('')}
+        </tbody></table></div>
+        <ul class="muted small"><li>Angka pendapatan & PCB rasmi ikut Borang EA dari majikan (sebelum 28 Feb). Ganti anggaran ini dengan angka EA bila dapat.</li>
+          <li>Isi hanya pelepasan yang ada resit / bukti. Simpan resit 7 tahun.</li></ul></div>`;
+
+    $$('[data-ya]', v).forEach((b) => (b.onclick = () => { S.taxYa = Number(b.dataset.ya); render(); }));
+    if ($('#taxProj')) $('#taxProj').onclick = () => { S.taxProj = !proj; render(); };
+    $('#addClaim').onclick = () => claimDialog(null, ya);
+    $$('[data-add-claim]', v).forEach((b) => (b.onclick = () => claimDialog(null, ya, b.dataset.addClaim)));
+    $$('[data-edit-claim]', v).forEach((b) => (b.onclick = () => claimDialog(S.taxClaims.find((c) => c.id === b.dataset.editClaim), ya)));
+    $$('[data-receipt]', v).forEach((b) => (b.onclick = () => viewReceipt(S.taxClaims.find((c) => c.id === b.dataset.receipt))));
+    $$('[data-copy]', v).forEach((b) => (b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copy); toast('Disalin: ' + b.dataset.copy); } catch (_) { toast('Tak dapat salin.', true); } }));
+    $('#taxCfgForm').onsubmit = async (e) => {
+      e.preventDefault(); const fd = new FormData(e.target);
+      await q(sb.from('settings').upsert({ key: 'tax_' + ya, value: { takaful: fd.get('takaful'), lifePart: num(fd.get('lifePart')), internet: fd.get('internet') === 'on' } }));
+      await reload(); toast('Tetapan auto YA ' + ya + ' disimpan.');
+    };
+  }
+
+  // ---------- tuntutan + resit ----------
+  const RECEIPT_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+  async function shrinkImage(file) { // gambar besar -> JPEG max 2000px (jimat storan free tier)
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size < 800 * 1024) return file;
+    try {
+      const bmp = await createImageBitmap(file);
+      const sc = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+      const c = document.createElement('canvas'); c.width = Math.round(bmp.width * sc); c.height = Math.round(bmp.height * sc);
+      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+      const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85));
+      return blob && blob.size < file.size ? new File([blob], file.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' }) : file;
+    } catch (_) { return file; }
+  }
+
+  function claimDialog(c, ya, presetKey) {
+    const cat = RELIEFS[ya];
+    const key = c?.relief_key || presetKey || 'lifestyle';
+    const opts = Object.entries(TAX_GROUPS).map(([g, label]) => `<optgroup label="${label}">${cat.list.filter((r) => r.g === g && !r.fixed).map((r) =>
+      `<option value="${r.k}" ${r.k === key ? 'selected' : ''}>${esc(r.n)} (${rm(r.lim)})</option>` + (r.sub || []).map((s) => `<option value="${s.k}" ${s.k === key ? 'selected' : ''}>  › ${esc(s.n)} (${rm(s.lim)})</option>`).join('')).join('')}</optgroup>`).join('');
+    const today = todayIso();
+    const defDate = c?.claim_date || (today.startsWith(String(ya)) ? today : `${ya}-12-31`);
+    dialog(`<h2>${c ? 'Edit' : 'Tambah'} tuntutan YA ${ya}</h2>
+      <label>Kategori<select name="relief_key" required>${opts}</select></label>
+      <div class="grid g2"><label>Tarikh resit<input name="claim_date" type="date" min="${ya}-01-01" max="${ya}-12-31" value="${defDate}" required></label>
+        <label>Amaun (RM)<input name="amount" type="number" step="0.01" min="0" value="${c?.amount ?? ''}" required></label></div>
+      <label>Keterangan<input name="description" maxlength="200" value="${esc(c?.description || '')}" placeholder="cth Buku, kedai, no. invois"></label>
+      <label>Resit (gambar / PDF, maks 10MB)<input name="receipt" type="file" accept="image/jpeg,image/png,image/webp,application/pdf,image/*"></label>
+      ${c?.receipt_path ? `<p class="small">Resit sekarang: ${esc(c.receipt_name || 'fail')} <label class="row small" style="display:inline-flex"><input type="checkbox" name="dropReceipt" style="width:auto"> buang resit</label></p>` : ''}
+      ${c ? '<button class="btn ghost sm bad" type="button" id="delClaim">Padam tuntutan ini</button>' : ''}`, async (fd) => {
+      const row = { ya, relief_key: fd.get('relief_key'), claim_date: fd.get('claim_date'), amount: num(fd.get('amount')), description: (fd.get('description') || '').trim() || null };
+      if (!row.claim_date.startsWith(String(ya))) throw new Error(`Tarikh mesti dalam tahun ${ya}.`);
+      let file = fd.get('receipt');
+      const oldPath = c?.receipt_path || null;
+      if (file && file.size) {
+        if (!RECEIPT_TYPES.includes(file.type)) throw new Error('Jenis fail tak disokong. Guna JPG, PNG, WEBP atau PDF (gambar HEIC: tukar ke JPG dulu).');
+        file = await shrinkImage(file);
+        if (file.size > 10 * 1024 * 1024) throw new Error('Fail melebihi 10MB.');
+        const ext = file.type === 'application/pdf' ? 'pdf' : file.type.split('/')[1].replace('jpeg', 'jpg');
+        const path = `${ya}/${crypto.randomUUID()}.${ext}`;
+        const { error } = await sb.storage.from('receipts').upload(path, file, { contentType: file.type, upsert: false });
+        if (error) throw new Error('Muat naik resit gagal: ' + error.message);
+        Object.assign(row, { receipt_path: path, receipt_name: file.name.slice(0, 120), receipt_type: file.type });
+      } else if (fd.get('dropReceipt') === 'on') Object.assign(row, { receipt_path: null, receipt_name: null, receipt_type: null });
+      if (c) await q(sb.from('tax_claims').update(row).eq('id', c.id));
+      else await q(sb.from('tax_claims').insert(row));
+      if (oldPath && 'receipt_path' in row && row.receipt_path !== oldPath) await sb.storage.from('receipts').remove([oldPath]);
+      await reload(); toast('Tuntutan disimpan.');
+    });
+    if (c) $('#delClaim').onclick = async () => {
+      if (!confirm('Padam tuntutan ini' + (c.receipt_path ? ' berserta resitnya' : '') + '?')) return;
+      if (c.receipt_path) await sb.storage.from('receipts').remove([c.receipt_path]);
+      await q(sb.from('tax_claims').delete().eq('id', c.id));
+      $('#dlg').close(); await reload(); toast('Tuntutan dipadam.');
+    };
+  }
+
+  async function viewReceipt(c) {
+    const { data, error } = await sb.storage.from('receipts').download(c.receipt_path);
+    if (error) return toast('Gagal buka resit: ' + error.message, true);
+    const url = URL.createObjectURL(data);
+    const d = $('#dlg'), f = $('#dlgForm');
+    f.oninput = null; f.onsubmit = (e) => e.preventDefault();
+    f.innerHTML = `<h2>Resit · ${esc(c.description || reliefName(c.ya, c.relief_key))}</h2>
+      ${/^image\//.test(c.receipt_type || data.type) ? `<img class="receipt-img" src="${url}" alt="Resit">` : `<p class="muted">Fail PDF: ${esc(c.receipt_name || '')}</p>`}
+      <div class="dlg-actions"><a class="btn ghost" href="${url}" download="${esc(c.receipt_name || 'resit')}">Muat turun</a><button class="btn primary" type="button" id="dlgCancel">Tutup</button></div>`;
+    $('#dlgCancel').onclick = () => d.close();
+    d.addEventListener('close', () => URL.revokeObjectURL(url), { once: true });
+    d.showModal();
   }
 
   // ================= TETAPAN =================
