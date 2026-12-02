@@ -23,7 +23,7 @@ jobs:
       - name: Heartbeat write (keepalive_touch)
         run: |
           for i in 1 2 3; do
-            code=$(curl -s -o /tmp/out -w "%{http_code}" -X POST               -H "apikey: sb_publishable__aIhoXThzHqkJp3NLgWVaQ_-5VArfDp"               -H "Authorization: Bearer sb_publishable__aIhoXThzHqkJp3NLgWVaQ_-5VArfDp"               -H "Content-Type: application/json" -d '{}'               "https://emfzvpiminajqvgunreb.supabase.co/rest/v1/rpc/keepalive_touch")
+            code=$(curl -s -o /tmp/out -w "%{http_code}" -X POST               -H "apikey: sb_publishable__aIhoXThzHqkJp3NLgWVaQ_-5VArfDp"               -H "Authorization: Bearer sb_publishable__aIhoXThzHqkJp3NLgWVaQ_-5VArfDp"               -H "Content-Type: application/json" -d '{"p_source":"github"}'               "https://emfzvpiminajqvgunreb.supabase.co/rest/v1/rpc/keepalive_touch")
             echo "Attempt $i: HTTP $code $(head -c 200 /tmp/out)"
             case "$code" in 2*) exit 0;; esac
             sleep 30

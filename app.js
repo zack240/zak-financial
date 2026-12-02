@@ -6,7 +6,6 @@
     auth: { persistSession: true, storage: window.sessionStorage, autoRefreshToken: true, detectSessionInUrl: false },
   });
 
-  const IDLE_MS = 15 * 60 * 1000;
   const BUCKETS = { komitmen: 'Komitmen', invest: 'Invest', reward: 'Self Reward' };
   const KINDS = { kecemasan: 'Dana kecemasan', pelaburan: 'Pelaburan', matlamat: 'Matlamat belanja' }; // jenis dalam bucket invest
   const STATUS = [
@@ -21,8 +20,16 @@
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const num = (v) => Number(v || 0);
-  const rm = (n) => 'RM' + num(n).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const amt = (n, cls = '') => `<span class="amt ${cls}">${rm(n)}</span>`;
+  // format nombor (tetapan per peranti): full RM10,034.75 · nosen RM10,035 · short RM10.0k
+  let numFmt = 'full'; try { numFmt = localStorage.getItem('zf-num') || 'full'; } catch (_) {}
+  const rmAs = (n, f) => {
+    const v = num(n);
+    if (f === 'nosen') return 'RM' + Math.round(v).toLocaleString('en-MY');
+    if (f === 'short' && Math.abs(v) >= 1000) return 'RM' + (v / 1000).toLocaleString('en-MY', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + 'k';
+    return 'RM' + v.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  };
+  const rm = (n) => rmAs(n, numFmt);
+  const amt = (n, cls = '') => `<span class="amt ${cls}"${numFmt !== 'full' ? ` title="${rmAs(n, 'full')}"` : ''}>${rm(n)}</span>`;
   const monthLabel = (iso) => { const d = new Date(iso + 'T00:00:00'); return `${MONTHS[d.getMonth()]} ${d.getFullYear()}`; };
   const shortMonth = (iso) => { const d = new Date(iso + 'T00:00:00'); return `${MONTHS[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`; };
   const fmtDate = (iso) => { if (!iso) return '—'; const d = new Date(iso + 'T00:00:00'); return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`; };
@@ -32,7 +39,7 @@
 
   const S = {
     settings: {}, accounts: [], items: [], periods: [], entries: [], transfers: [], loans: [], payments: [], payslips: [], goals: [], whatIfScenarios: [], taxClaims: [],
-    view: 'ringkasan', periodId: null, matrix: true, wiCalcAmount: 0, // Rekod buka dalam Jadual penuh
+    view: 'ringkasan', periodId: null, matrix: (() => { try { return localStorage.getItem('zf-rekod') !== 'list'; } catch (_) { return true; } })(), wiCalcAmount: 0, // Rekod lalai ikut tetapan peranti
   };
 
   // ---------- toast ----------
@@ -111,7 +118,8 @@
 
   // idle logout
   let idleT;
-  function bumpIdle() { clearTimeout(idleT); idleT = setTimeout(() => { if (!$('#app').hidden) { logout(); toast('Log keluar automatik (tiada aktiviti 15 minit).'); } }, IDLE_MS); }
+  const idleMin = () => ([5, 15, 30, 60].includes(num(S.settings.idle_min)) ? num(S.settings.idle_min) : 15);
+  function bumpIdle() { clearTimeout(idleT); const m = idleMin(); idleT = setTimeout(() => { if (!$('#app').hidden) { logout(); toast(`Log keluar automatik (tiada aktiviti ${m} minit).`); } }, m * 60000); }
   ['click', 'keydown', 'touchstart', 'scroll'].forEach((ev) => window.addEventListener(ev, bumpIdle, { passive: true }));
 
   // saiz teks (diingati per peranti: telefon & PC boleh berbeza). Semua font dlm CSS ikut rem.
@@ -123,15 +131,47 @@
   }
   setFontScale(fontScale());
 
+  // ---------- pilihan per peranti (localStorage zf-*) ----------
+  const PREF_KEYS = ['font', 'theme', 'density', 'motion', 'num', 'side', 'start', 'rekod', 'lang', 'private-start', 'blur-away', 'private'];
+  const pref = (k, d) => { try { return localStorage.getItem('zf-' + k) ?? d; } catch (_) { return d; } };
+  const setPref = (k, val) => { try { localStorage.setItem('zf-' + k, val); } catch (_) {} };
+  const NAV = { ringkasan: ['Ringkasan', 'Dashboard'], rekod: ['Rekod', 'Records'], matlamat: ['Matlamat', 'Goals'], item: ['Item', 'Items'], pinjaman: ['Pinjaman', 'Loans'],
+    gaji: ['Gaji', 'Payslips'], cukai: ['Cukai', 'Tax'], whatif: ['What If', 'What If'], tetapan: ['Tetapan', 'Settings'] };
+  const isEn = () => pref('lang', 'ms') === 'en';
+  const navName = (view) => (NAV[view] || [view, view])[isEn() ? 1 : 0];
+  function applyPrefs() {
+    const h = document.documentElement, th = pref('theme', 'auto');
+    if (th === 'light' || th === 'dark') h.setAttribute('data-theme', th); else h.removeAttribute('data-theme');
+    h.classList.toggle('compact', pref('density', 'comfy') === 'compact');
+    const mo = pref('motion', 'auto'); h.classList.toggle('reduce-motion', mo === 'reduce'); h.classList.toggle('full-motion', mo === 'full');
+    $$('#tabs button[data-view]').forEach((b) => { b.querySelector('.nl').textContent = navName(b.dataset.view); b.title = navName(b.dataset.view); });
+    $('#logoutBtn .nl').textContent = isEn() ? 'Log out' : 'Keluar'; $('#logoutBtn').title = $('#logoutBtn .nl').textContent;
+    if ($('#privacyBtn .nl')) setPrivate(document.body.classList.contains('private'));
+    $('#mtopTitle').textContent = navName(S.view);
+  }
+
   // privacy blur (diingati per peranti)
   function setPrivate(on) {
     document.body.classList.toggle('private', on);
-    $('#privacyBtn').innerHTML = `<svg class="ico"><use href="#${on ? 'i-eye' : 'i-eyeoff'}"/></svg><span class="nl">${on ? 'Tunjuk RM' : 'Sorok RM'}</span>`;
+    $('#privacyBtn').innerHTML = `<svg class="ico"><use href="#${on ? 'i-eye' : 'i-eyeoff'}"/></svg><span class="nl">${on ? (isEn() ? 'Show RM' : 'Tunjuk RM') : (isEn() ? 'Hide RM' : 'Sorok RM')}</span>`;
     $('#privacyBtn').title = on ? 'Tunjuk amaun' : 'Sorok amaun';
     try { localStorage.setItem('zf-private', on ? '1' : '0'); } catch (_) {}
   }
   $('#privacyBtn').addEventListener('click', () => setPrivate(!document.body.classList.contains('private')));
   try { setPrivate(localStorage.getItem('zf-private') === '1'); } catch (_) { setPrivate(false); }
+  if (pref('private-start', '0') === '1') setPrivate(true);
+  applyPrefs();
+  // kabur bila tab/app tak aktif (cth app switcher iPhone)
+  const away = (on) => document.body.classList.toggle('away', on && pref('blur-away', '0') === '1');
+  document.addEventListener('visibilitychange', () => away(document.hidden));
+  window.addEventListener('pagehide', () => away(true));
+  window.addEventListener('blur', () => away(true));
+  window.addEventListener('focus', () => away(false));
+  window.addEventListener('pageshow', () => away(false));
+  // PWA: tangkap prompt pasang (Chrome/Edge/Android)
+  let installEvt = null;
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; if (S.view === 'tetapan' && !$('#app').hidden) render(); });
+  window.addEventListener('appinstalled', () => { installEvt = null; toast('Zak Financial dah dipasang.'); });
 
   // ================= DATA =================
   async function loadAll() {
@@ -178,7 +218,10 @@
     $('#auth').hidden = true; $('#app').hidden = false; bumpIdle();
     $('#view').innerHTML = '<p class="muted">Memuatkan…</p>';
     try { await loadAll(); } catch (e) { $('#view').innerHTML = `<div class="alert bad">Gagal muat data: ${esc(e.message)}</div>`; return; }
-    render();
+    bumpIdle(); // masa ikut tetapan DB
+    if (pref('private-start', '0') === '1') setPrivate(true);
+    const st = pref('start', 'ringkasan');
+    goView(NAV[st] && st !== 'tetapan' ? st : 'ringkasan');
   }
 
   // ---------- side navbar: anak panah besar/kecil (desktop, diingati per peranti) · laci (telefon) ----------
@@ -198,10 +241,10 @@
   function goView(view) {
     S.view = view;
     $$('#tabs button').forEach((x) => x.classList.toggle('on', x.dataset.view === view));
-    $('#mtopTitle').textContent = $(`#tabs button[data-view="${view}"]`)?.title || '';
+    $('#mtopTitle').textContent = navName(view);
     setDrawer(false); render(); window.scrollTo(0, 0);
   }
-  $('#view').addEventListener('click', (e) => { const g = e.target.closest('[data-goto]'); if (g) goView(g.dataset.goto); });
+  $('#view').addEventListener('click', (e) => { const g = e.target.closest('[data-goto]'); if (g) goView(g.dataset.goto); if (e.target.closest('[data-backup]')) exportJson().then(render); });
   $('#tabs').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-view]'); if (b) goView(b.dataset.view);
   });
@@ -260,8 +303,9 @@
     const pvNow = planVsReality(inc, S.payslips[0] && round2(num(S.payslips[0].net)) === round2(inc) ? S.payslips[0].month : null);
     v.innerHTML = `
       ${diff < 0 ? `<div class="alert bad"><b>Peruntukan melebihi gaji sebanyak ${amt(-diff)}.</b> Jumlah item aktif ${amt(total)} berbanding pendapatan ${amt(inc)}. Kurangkan item atau ambil dari baki bulan lepas.</div>` : ''}
-      <div class="card row payday-bar"><span class="grow"><b>Hari gaji?</b> <span class="muted small">Import slip PDF dulu, kemudian semak Pelan vs Realiti.${S.payslips[0] ? ` Slip terakhir: ${monthLabel(S.payslips[0].month)}.` : ''}</span></span><button class="btn primary sm" id="sumImportSlip">Import slip gaji (PDF)</button></div>
+      ${paydayBar()}
       ${taxNudge()}
+      ${backupNudge()}
       <div class="grid g4">
         <div class="card kpi"><div class="lbl">Pendapatan bulanan</div><div class="val">${amt(inc)}</div><div class="sub">Gaji masuk ${esc(S.accounts.find((a) => /gaji/i.test(a.role || ''))?.code || '')}</div></div>
         <div class="card kpi"><div class="lbl">Jumlah peruntukan</div><div class="val">${amt(total)}</div><div class="sub">${items.length} item aktif</div></div>
@@ -416,6 +460,35 @@
   }
 
   // ================= REKOD =================
+  // hari gaji: tetapan payday_day (1-31) atau median 3 bulan terakhir (auto)
+  function paydayDayOf(autoOnly) {
+    const d = num(S.settings.payday_day);
+    if (!autoOnly && d >= 1 && d <= 31) return d;
+    const days = S.periods.slice(0, 3).map((p) => p.payday && new Date(p.payday + 'T00:00:00').getDate()).filter(Boolean).sort((a, b) => a - b);
+    return days.length ? days[Math.floor(days.length / 2)] : 25;
+  }
+  const isoOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const paydayIn = (y, m) => new Date(y, m, Math.min(new Date(y, m + 1, 0).getDate(), paydayDayOf()));
+  function paydayStatus() {
+    const t = new Date(); t.setHours(0, 0, 0, 0);
+    const pThis = paydayIn(t.getFullYear(), t.getMonth());
+    const monthIso = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-01`;
+    const slipDone = !!slipOf(monthIso);
+    if (t >= pThis && !slipDone) return { due: true, date: pThis, daysAgo: Math.round((t - pThis) / 86400000), monthIso };
+    const next = t < pThis ? pThis : paydayIn(t.getFullYear(), t.getMonth() + 1);
+    return { due: false, date: next, daysTo: Math.round((next - t) / 86400000), slipDone, monthIso };
+  }
+  function paydayBar() {
+    const p = paydayStatus(), last = S.payslips[0];
+    if (p.due) return `<div class="card row payday-bar due"><span class="grow"><b>Hari gaji!</b> <span class="small">${fmtDate(isoOf(p.date))}${p.daysAgo ? ` (${p.daysAgo} hari lepas)` : ''} · slip ${monthLabel(p.monthIso)} belum diimport. Import slip PDF, kemudian semak Pelan vs Realiti.</span></span><button class="btn primary sm" id="sumImportSlip">Import slip gaji (PDF)</button></div>`;
+    return `<div class="card row payday-bar"><span class="grow"><b>Gaji seterusnya</b> <span class="muted small">~${fmtDate(isoOf(p.date))} (${p.daysTo === 0 ? 'hari ini' : p.daysTo + ' hari lagi'})${p.slipDone ? ` · slip ${monthLabel(p.monthIso)} dah diimport ✓` : last ? ` · slip terakhir ${monthLabel(last.month)}` : ''}.</span></span><button class="btn ghost sm" id="sumImportSlip">Import slip gaji (PDF)</button></div>`;
+  }
+  function backupNudge() {
+    const d = daysSince(S.settings.last_backup);
+    if (d != null && d <= 30) return '';
+    return `<div class="card row payday-bar"><span class="grow"><b>Backup data</b> <span class="muted small">${d == null ? 'Belum pernah backup.' : `Backup terakhir ${d} hari lalu.`} Disyorkan sebulan sekali (fail JSON ke komputer anda).</span></span><button class="btn sm" data-backup>Backup sekarang</button></div>`;
+  }
+
   // Bulan seterusnya yang dah bermula tapi belum dibuka -> { month, payday, daysTo }
   function nextDraft() {
     if (!S.periods.length) return null;
@@ -423,10 +496,9 @@
     const today = new Date(); today.setHours(0, 0, 0, 0);
     const start = new Date(month + 'T00:00:00');
     if (today < start) return null;
-    // hari gaji dijangka = median hari gaji 3 bulan terakhir
-    const days = S.periods.slice(0, 3).map((p) => p.payday && new Date(p.payday + 'T00:00:00').getDate()).filter(Boolean).sort((a, b) => a - b);
+    // hari gaji = tetapan (payday_day) atau median hari gaji 3 bulan terakhir
     const dim = new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate();
-    const day = Math.min(dim, days.length ? days[Math.floor(days.length / 2)] : 25);
+    const day = Math.min(dim, paydayDayOf());
     const pay = new Date(start.getFullYear(), start.getMonth(), day);
     const payday = `${pay.getFullYear()}-${String(pay.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
     return { month, payday, daysTo: Math.round((pay - today) / 86400000) };
@@ -586,7 +658,8 @@
 
   function newPeriodDialog(dr) {
     const m = nextMonthIso();
-    const payday = dr?.month === m ? dr.payday : `${m.slice(0, 8)}25`;
+    const pd = paydayIn(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1);
+    const payday = dr?.month === m ? dr.payday : isoOf(pd);
     dialog(`<h2>Bulan baru</h2>
       <label>Bulan<input name="month" type="month" value="${m.slice(0, 7)}" required></label>
       <label>Tarikh gaji masuk<input name="payday" type="date" value="${payday}"></label>
@@ -1697,9 +1770,27 @@
   }
 
   // ================= TETAPAN =================
+  const START_VIEWS = ['ringkasan', 'rekod', 'matlamat', 'item', 'pinjaman', 'gaji', 'cukai', 'whatif'];
+  const segc = (key, cur, opts) => `<div class="segc" role="radiogroup">${opts.map(([val, l, sub]) => `<button type="button" role="radio" aria-checked="${val === cur}" class="${val === cur ? 'on' : ''}" data-pref="${key}" data-val="${val}">${l}${sub ? `<span>${sub}</span>` : ''}</button>`).join('')}</div>`;
+  const prow = (label, hint, ctl) => `<div class="prow"><div class="prow-l"><b>${label}</b>${hint ? `<div class="muted small">${hint}</div>` : ''}</div>${ctl}</div>`;
+  const toDate = (s) => new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(String(s)) ? s : s + 'Z'); // auth.sessions.refreshed_at = timestamp tanpa zon (UTC)
+  const ago = (s) => { if (!s) return '—'; const m = Math.round((Date.now() - toDate(s).getTime()) / 60000); return m < 1 ? 'baru tadi' : m < 60 ? `${m} min lalu` : m < 1440 ? `${Math.round(m / 60)} jam lalu` : `${Math.round(m / 1440)} hari lalu`; };
+  const dtShort = (s) => toDate(s).toLocaleString('en-MY', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const daysSince = (s) => (s ? Math.floor((Date.now() - toDate(s).getTime()) / 86400000) : null);
+  function uaLabel(ua) {
+    ua = ua || '';
+    const b = /Edg\//.test(ua) ? 'Edge' : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /FxiOS|Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'Pelayar';
+    const o = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS X/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'peranti lain';
+    return `${b} · ${o}`;
+  }
+  const KA_SRC = { github: 'GitHub Actions', pc: 'Skrip PC' };
+
   function renderSettings(v) {
-    const sp = split();
-    const fs = fontScale();
+    const sp = split(), fs = fontScale();
+    const lbDays = daysSince(S.settings.last_backup);
+    const pdDay = num(S.settings.payday_day);
+    const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
     v.innerHTML = `
       <div class="card"><div class="card-h"><h2>Paparan</h2><span class="muted small">disimpan untuk peranti ini sahaja</span></div>
         <div class="stack">
@@ -1707,22 +1798,60 @@
           <div class="fs-opts" role="radiogroup" aria-label="Saiz teks">
             ${FONT_SIZES.map(([s, l]) => `<button type="button" class="fs-opt ${s === fs ? 'on' : ''}" role="radio" aria-checked="${s === fs}" data-fs="${s}"><b style="font-size:${s * 1.15}rem">Aa</b><span>${l}</span></button>`).join('')}
           </div>
-          <div class="fs-preview"><div class="kpi"><div class="lbl">Contoh · Pendapatan bulanan</div><div class="val">${amt(income())}</div><div class="sub">Begini rupa teks dalam app selepas ditukar.</div></div></div>
+          <div class="fs-preview"><div class="kpi"><div class="lbl">Contoh · Pendapatan bulanan</div><div class="val">${amt(income())}</div><div class="sub">Begini rupa teks &amp; nombor dalam app.</div></div></div>
+          ${prow('Tema', 'Auto = ikut tetapan telefon / komputer.', segc('theme', pref('theme', 'auto'), [['auto', 'Auto'], ['light', 'Terang'], ['dark', 'Gelap']]))}
+          ${prow('Ketumpatan', 'Padat = kurang ruang kosong, lebih banyak baris nampak.', segc('density', pref('density', 'comfy'), [['comfy', 'Selesa'], ['compact', 'Padat']]))}
+          ${prow('Animasi', 'Kurangkan = tiada peralihan sidebar / laci / bar.', segc('motion', pref('motion', 'auto'), [['auto', 'Ikut sistem'], ['reduce', 'Kurangkan'], ['full', 'Penuh']]))}
+          ${prow('Format nombor', 'Format Ringkas / Tanpa sen: letak tetikus atas amaun untuk nilai penuh.', segc('num', numFmt, [['full', 'Penuh', rmAs(10034.75, 'full')], ['nosen', 'Tanpa sen', rmAs(10034.75, 'nosen')], ['short', 'Ringkas', rmAs(10034.75, 'short')]]))}
+          ${prow('Bahasa menu', 'Label sidebar &amp; bar atas sahaja; isi kandungan kekal BM.', segc('lang', pref('lang', 'ms'), [['ms', 'BM'], ['en', 'English']]))}
+          ${prow('Tab mula', 'Tab yang terbuka selepas log masuk.', `<select id="startSel" aria-label="Tab mula">${START_VIEWS.map((k) => `<option value="${k}" ${pref('start', 'ringkasan') === k ? 'selected' : ''}>${navName(k)}</option>`).join('')}</select>`)}
+          ${prow('Rekod buka dalam', '', segc('rekod', pref('rekod', 'matrix'), [['matrix', 'Jadual penuh'], ['list', 'Senarai semak']]))}
+          <div class="row"><button class="btn ghost sm" id="resetPrefs">Reset tetapan paparan</button><span class="muted small">Kembalikan semua tetapan peranti ini (termasuk sidebar &amp; privasi peranti) ke asal.</span></div>
         </div></div>
+
       <div class="grid g2">
-        <div class="card"><div class="card-h"><h2>Pendapatan &amp; peraturan bajet</h2></div>
+        <div class="card"><div class="card-h"><h2>Privasi &amp; keselamatan</h2></div>
+          <div class="stack">
+            ${prow('Mula dengan Sorok RM', 'Amaun dikaburkan setiap kali app dibuka (peranti ini).', segc('private-start', pref('private-start', '0'), [['0', 'Tidak'], ['1', 'Ya']]))}
+            ${prow('Kabur bila tukar app', 'Amaun dikaburkan bila tab / app tak aktif, cth app switcher iPhone (peranti ini).', segc('blur-away', pref('blur-away', '0'), [['0', 'Tidak'], ['1', 'Ya']]))}
+            ${prow('Log keluar auto', 'Selepas tiada aktiviti. Untuk semua peranti.', `<select id="idleSel" aria-label="Log keluar auto">${[5, 15, 30, 60].map((m) => `<option value="${m}" ${m === idleMin() ? 'selected' : ''}>${m} minit</option>`).join('')}</select>`)}
+            <p class="muted small">Data dalam Supabase (bukan repo GitHub). Akses: akaun anda + kod 2FA. Tutup tab = log keluar.</p>
+          </div></div>
+        <div class="card"><div class="card-h"><h2>Sesi &amp; peranti</h2><button class="btn ghost sm" id="loadSess">Muat semula</button></div>
+          <div id="sessBox"><p class="muted small">Memuatkan…</p></div>
+          <div class="row" style="margin-top:10px"><button class="btn sm" id="signOutOthers">Log keluar semua peranti lain</button><span class="muted small">Peranti ini kekal log masuk.</span></div></div>
+      </div>
+
+      <div class="grid g2">
+        <div class="card"><div class="card-h"><h2>Pendapatan, peraturan &amp; hari gaji</h2></div>
           <form id="setForm" class="stack">
             <label>Pendapatan bulanan (RM)<input name="income" type="number" step="0.01" min="0" value="${income()}" required></label>
-            <div class="grid g3">${Object.entries(BUCKETS).map(([k, l]) => `<label>${l} %<input name="${k}" type="number" min="0" max="100" value="${num(sp[k])}" required></label>`).join('')}</div>
+            <div class="grid fit">${Object.entries(BUCKETS).map(([k, l]) => `<label>${l} %<input name="${k}" type="number" min="0" max="100" value="${num(sp[k])}" required></label>`).join('')}</div>
+            <label>Hari gaji (tarikh setiap bulan)<select name="payday_day"><option value="">Auto (ikut 3 bulan lepas: ${paydayDayOf(true)}hb)</option>${Array.from({ length: 31 }, (_, i) => i + 1).map((d) => `<option value="${d}" ${d === pdDay ? 'selected' : ''}>${d}hb</option>`).join('')}</select></label>
+            <p class="muted small" style="margin:-4px 0 0">Untuk bar "Hari gaji" di Ringkasan &amp; tarikh gaji bulan baru. Tarikh tak wujud (cth 31 Feb) = hari terakhir bulan.</p>
             <button class="btn primary" type="submit">Simpan</button>
           </form></div>
-        <div class="card"><div class="card-h"><h2>Data &amp; keselamatan</h2></div>
+        <div class="card"><div class="card-h"><h2>Data &amp; backup</h2></div>
           <div class="stack">
-            <p class="muted small">Data disimpan dalam Supabase (bukan dalam repo GitHub). Akses: akaun anda sahaja + kod 2FA. Tab ditutup = log keluar. Tiada aktiviti 15 minit = log keluar.</p>
-            <div class="row"><button class="btn" id="expJson">Eksport JSON (backup penuh)</button><button class="btn" id="expCsv">Eksport CSV rekod</button></div>
+            <div class="alert ${lbDays == null || lbDays > 30 ? 'warn' : 'okay'}">Backup terakhir: <b>${lbDays == null ? 'belum pernah' : `${fmtDate(String(S.settings.last_backup).slice(0, 10))} (${lbDays} hari lalu)`}</b>. ${lbDays == null || lbDays > 30 ? 'Disyorkan backup sebulan sekali.' : 'Bagus.'}</div>
+            <div class="row"><button class="btn primary" id="expJson">Eksport JSON (backup penuh)</button><button class="btn" id="expCsv">Eksport CSV rekod</button></div>
+            <p class="muted small" style="margin:0">Backup JSON = semua jadual termasuk tuntutan cukai. Gambar resit tak termasuk (kekal dalam storan Supabase).</p>
+            <div class="row"><button class="btn ghost" id="restoreBtn">Pulihkan dari backup JSON</button><input type="file" id="restoreFile" accept="application/json,.json" hidden></div>
             <button class="btn ghost" id="showAudit">Lihat audit log (50 terakhir)</button>
           </div></div>
       </div>
+
+      <div class="grid g2">
+        <div class="card"><div class="card-h"><h2>Pasang sebagai app</h2></div>
+          ${standalone ? '<p><b class="good">✓ Dah dipasang.</b> <span class="muted small">Anda sedang guna versi app.</span></p>'
+            : installEvt ? '<p class="small">Pasang Zak Financial macam app biasa: ikon sendiri, skrin penuh tanpa bar pelayar.</p><button class="btn primary" id="installBtn">Pasang Zak Financial</button>'
+            : ios ? '<ol class="small tight"><li>Buka laman ini dalam <b>Safari</b>.</li><li>Tekan butang <b>Kongsi</b> (petak dengan anak panah ke atas).</li><li>Pilih <b>Add to Home Screen</b> / <b>Tambah ke Skrin Utama</b>.</li></ol>'
+            : '<ol class="small tight"><li>Chrome / Edge: buka menu <b>⋮</b>.</li><li>Pilih <b>Install app</b> / <b>Cast, save and share › Install page as app</b>.</li></ol>'}
+          <p class="muted small">Log masuk + 2FA tetap diperlukan. Tutup app = log keluar (sesi tak disimpan kekal).</p></div>
+        <div class="card"><div class="card-h"><h2>Keep-alive Supabase</h2><button class="btn ghost sm" id="loadKa">Muat semula</button></div>
+          <div id="kaBox"><p class="muted small">Memuatkan…</p></div></div>
+      </div>
+
       <div class="card"><div class="card-h"><h2>Akaun bank / e-wallet</h2><button class="btn sm" id="addAcct">＋ Akaun</button></div>
         <div class="tbl-wrap"><table><thead><tr><th>Kod</th><th>Nama</th><th>No. Acc</th><th>Peranan</th><th class="r">Had simpanan</th><th></th></tr></thead><tbody>
           ${S.accounts.map((a, idx) => `<tr class="${a.active ? '' : 'inactive'}"><td><span class="dot" style="--acct:${esc(a.color)}"></span><b>${esc(a.code)}</b></td><td>${esc(a.name)}</td>
@@ -1732,12 +1861,33 @@
               <button class="btn ghost sm" data-edit-acct="${a.id}">Edit</button></td></tr>`).join('')}
         </tbody></table></div></div>
       <div id="auditBox"></div>`;
+
     $$('[data-fs]', v).forEach((b) => (b.onclick = () => { setFontScale(Number(b.dataset.fs)); renderSettings(v); toast('Saiz teks: ' + b.querySelector('span').textContent); }));
+    $$('[data-pref]', v).forEach((b) => (b.onclick = () => {
+      const k = b.dataset.pref, val = b.dataset.val;
+      setPref(k, val);
+      if (k === 'num') numFmt = val;
+      if (k === 'rekod') S.matrix = val !== 'list';
+      if (k === 'private-start' && val === '1') setPrivate(true);
+      applyPrefs(); renderSettings(v); toast('Disimpan untuk peranti ini.');
+    }));
+    $('#startSel').onchange = (e) => { setPref('start', e.target.value); toast('Tab mula: ' + navName(e.target.value)); };
+    $('#idleSel').onchange = async (e) => {
+      const m = Number(e.target.value);
+      await q(sb.from('settings').upsert({ key: 'idle_min', value: m }));
+      S.settings.idle_min = m; bumpIdle(); toast(`Log keluar auto selepas ${m} minit.`);
+    };
+    $('#resetPrefs').onclick = () => {
+      if (!confirm('Reset semua tetapan paparan untuk peranti ini?')) return;
+      try { PREF_KEYS.forEach((k) => localStorage.removeItem('zf-' + k)); } catch (_) {}
+      location.reload();
+    };
     $('#setForm').onsubmit = async (e) => {
       e.preventDefault(); const fd = new FormData(e.target);
       const s = Object.fromEntries(Object.keys(BUCKETS).map((k) => [k, Number(fd.get(k))]));
       if (Object.values(s).reduce((a, b) => a + b, 0) !== 100) return toast('Jumlah peratus mesti 100%.', true);
-      await q(sb.from('settings').upsert([{ key: 'income', value: Number(fd.get('income')) }, { key: 'split', value: s }]));
+      const pd = fd.get('payday_day');
+      await q(sb.from('settings').upsert([{ key: 'income', value: Number(fd.get('income')) }, { key: 'split', value: s }, { key: 'payday_day', value: pd ? Number(pd) : null }]));
       await reload(); toast('Tetapan disimpan.');
     };
     $('#addAcct').onclick = () => acctDialog(null);
@@ -1748,9 +1898,91 @@
       try { await navigator.clipboard.writeText(a.account_no.replace(/[\s-]/g, '')); toast(`No. akaun ${a.code} disalin.`); }
       catch (_) { toast('Tak dapat salin. Buka Edit untuk lihat nombor penuh.', true); }
     }));
-    $('#expJson').onclick = exportJson;
+    $('#expJson').onclick = async () => { await exportJson(); renderSettings(v); };
     $('#expCsv').onclick = exportCsv;
     $('#showAudit').onclick = showAudit;
+    $('#restoreBtn').onclick = () => $('#restoreFile').click();
+    $('#restoreFile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) restoreFlow(f); };
+    if ($('#installBtn')) $('#installBtn').onclick = async () => { const ev = installEvt; installEvt = null; ev.prompt(); await ev.userChoice.catch(() => null); renderSettings(v); };
+    $('#loadSess').onclick = loadSessions;
+    $('#signOutOthers').onclick = async () => {
+      if (!confirm('Log keluar semua peranti lain? Peranti ini kekal log masuk.')) return;
+      const { error } = await sb.auth.signOut({ scope: 'others' });
+      if (error) return toast(error.message, true);
+      toast('Peranti lain dah dilog keluar.'); loadSessions();
+    };
+    $('#loadKa').onclick = loadKeepAlive;
+    loadSessions(); loadKeepAlive();
+  }
+
+  async function loadSessions() {
+    const box = $('#sessBox'); if (!box) return;
+    const { data, error } = await sb.rpc('my_sessions');
+    if (!$('#sessBox')) return;
+    if (error) { box.innerHTML = `<p class="small bad">Gagal muat sesi: ${esc(error.message)}</p>`; return; }
+    box.innerHTML = data.length ? `<div class="tbl-wrap"><table><thead><tr><th>Peranti</th><th>Aktif terakhir</th><th>Log masuk</th><th>IP</th></tr></thead><tbody>
+      ${data.map((s) => `<tr><td>${esc(uaLabel(s.user_agent))}${s.is_current ? ' <span class="tag-new">INI</span>' : ''}</td><td>${esc(ago(s.refreshed_at || s.updated_at || s.created_at))}</td><td class="small">${esc(dtShort(s.created_at))}</td><td class="small muted">${esc(s.ip || '—')}</td></tr>`).join('')}
+    </tbody></table></div>` : '<p class="muted small">Tiada sesi.</p>';
+  }
+
+  async function loadKeepAlive() {
+    const box = $('#kaBox'); if (!box) return;
+    const { data, error } = await sb.from('keepalive_log').select('at,source').order('at', { ascending: false }).limit(60);
+    if (!$('#kaBox')) return;
+    if (error) { box.innerHTML = `<p class="small bad">Gagal muat log: ${esc(error.message)}</p>`; return; }
+    const rows = (data || []).slice().sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    const last = rows[0];
+    const hrs = last ? (Date.now() - toDate(last.at).getTime()) / 3600000 : Infinity;
+    const tone = hrs < 26 ? 'good' : hrs < 72 ? 'warn' : 'bad';
+    const week = rows.filter((r) => Date.now() - toDate(r.at).getTime() < 7 * 86400000);
+    const cnt = (s) => week.filter((r) => (KA_SRC[r.source] ? r.source : 'lain') === s).length;
+    box.innerHTML = `
+      <p><b class="${tone}">● ${tone === 'good' ? 'Sihat' : tone === 'warn' ? 'Lewat' : 'Bahaya'}</b> <span class="small">${last ? `Ping terakhir ${esc(ago(last.at))} (${esc(dtShort(last.at))}) dari ${esc(KA_SRC[last.source] || last.source)}.` : 'Belum ada rekod ping.'}</span></p>
+      <p class="small">7 hari: GitHub Actions <b>${cnt('github')}</b> kali · Skrip PC <b>${cnt('pc')}</b> kali${cnt('lain') ? ` · lain ${cnt('lain')}` : ''}.</p>
+      <p class="muted small">Jadual: GitHub Actions setiap hari ~09:17 &amp; ~21:17 (tak perlu PC hidup) · skrip PC pejabat 09:15 bila PC hidup. Supabase free tier pause selepas ~7 hari tanpa tulisan DB. Log bermula 2 Dis 2026, simpan 120 hari.</p>
+      ${rows.length ? `<details><summary class="small">Lihat ${Math.min(rows.length, 20)} ping terakhir</summary><div class="tbl-wrap"><table><tbody>${rows.slice(0, 20).map((r) => `<tr><td class="small">${esc(dtShort(r.at))}</td><td class="small">${esc(KA_SRC[r.source] || r.source)}</td></tr>`).join('')}</tbody></table></div></details>` : ''}`;
+  }
+
+  // ---------- pulih dari backup JSON: TAMBAH + KEMAS KINI sahaja, tiada padam ----------
+  const RESTORE = [['settings', 'settings', (r) => r.key], ['accounts', 'accounts'], ['items', 'items'], ['loans', 'loans'], ['periods', 'periods', (r) => r.month],
+    ['payslips', 'payslips', (r) => r.month], ['goals', 'goals'], ['entries', 'entries', (r) => r.period_id + '|' + r.item_id], ['transfers', 'transfers'],
+    ['loan_payments', 'payments'], ['what_if_scenarios', 'whatIfScenarios'], ['tax_claims', 'taxClaims']];
+  const settingsRows = (x) => (Array.isArray(x) ? x : Object.entries(x || {}).map(([key, value]) => ({ key, value })));
+  const sameRow = (a, b) => Object.keys(a).every((k) => k === 'updated_at' || k === 'created_at' || JSON.stringify(a[k] ?? null) === JSON.stringify(b[k] ?? null));
+  async function restoreFlow(file) {
+    let data;
+    try { data = JSON.parse(await file.text()); } catch (_) { return toast('Fail bukan JSON yang sah.', true); }
+    if (!data || !data.exported_at || !Array.isArray(data.items)) return toast('Ini bukan fail backup Zak Financial.', true);
+    const plan = RESTORE.map(([t, sk, nk]) => {
+      const rows = t === 'settings' ? settingsRows(data.settings) : Array.isArray(data[t]) ? data[t] : [];
+      const cur = t === 'settings' ? settingsRows(S.settings) : S[sk] || [];
+      const keyOf = nk || ((r) => r.id);
+      const byKey = new Map(cur.map((r) => [keyOf(r), r]));
+      const up = []; let nNew = 0, nChg = 0, nSame = 0;
+      for (const r of rows) {
+        const ex = byKey.get(keyOf(r)); const o = { ...r }; delete o.updated_at;
+        if (!ex) { nNew++; up.push(o); } else if (!sameRow(r, ex)) { nChg++; if (t !== 'settings') o.id = ex.id; up.push(o); } else nSame++;
+      }
+      return { t, up, nNew, nChg, nSame, onlyDb: Math.max(0, cur.length - nChg - nSame), inFile: t === 'settings' ? !!data.settings : Array.isArray(data[t]) };
+    });
+    const total = plan.reduce((s, p) => s + p.up.length, 0);
+    dialog(`<h2>Pulihkan dari backup</h2>
+      <p class="small">Fail: <b>${esc(file.name)}</b> · dieksport ${esc(new Date(data.exported_at).toLocaleString('en-MY'))}</p>
+      <div class="tbl-wrap"><table><thead><tr><th>Jadual</th><th class="r">Baru</th><th class="r">Berubah</th><th class="r">Sama</th><th class="r">Hanya dlm DB</th></tr></thead><tbody>
+        ${plan.map((p) => `<tr class="${p.inFile ? '' : 'inactive'}"><td>${p.t}${p.inFile ? '' : ' <span class="small muted">(tiada dlm fail)</span>'}</td><td class="r">${p.nNew}</td><td class="r ${p.nChg ? 'warn' : ''}">${p.nChg}</td><td class="r muted">${p.nSame}</td><td class="r muted">${p.onlyDb}</td></tr>`).join('')}
+      </tbody></table></div>
+      <div class="alert warn small">Pemulihan hanya <b>tambah</b> baris baru dan <b>tulis semula</b> baris yang berubah ikut fail. Tiada data dipadam ("Hanya dlm DB" kekal). Backup semasa dimuat turun dulu secara automatik.</div>
+      ${total ? '<label class="check"><input type="checkbox" name="ok" required> Saya faham, teruskan pulih ' + total + ' baris.</label>' : '<p class="good small">Data dah sama dengan fail. Tiada apa perlu dipulihkan.</p>'}`, async (fd) => {
+      if (!total) return true;
+      if (fd.get('ok') !== 'on') throw new Error('Tandakan kotak pengesahan dulu.');
+      await exportJson();
+      for (const p of plan) {
+        for (let i = 0; i < p.up.length; i += 200) {
+          await q(sb.from(p.t).upsert(p.up.slice(i, i + 200), { onConflict: p.t === 'settings' ? 'key' : 'id' }));
+        }
+      }
+      await reload(); toast(`Dipulihkan: ${total} baris.`);
+    });
   }
 
   // tukar kedudukan akaun, kemudian nomborkan semula 1..n (betulkan susunan sama/berlubang)
@@ -1790,9 +2022,11 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   const stamp = () => new Date().toISOString().slice(0, 10);
-  function exportJson() {
-    const { settings, accounts, items, periods, entries, transfers, loans, payments, payslips, goals } = S;
-    download(`zak-financial-backup-${stamp()}.json`, JSON.stringify({ exported_at: new Date().toISOString(), settings, accounts, items, periods, entries, transfers, loans, loan_payments: payments, payslips, goals }, null, 2), 'application/json');
+  async function exportJson() {
+    const { settings, accounts, items, periods, entries, transfers, loans, payments, payslips, goals, whatIfScenarios, taxClaims } = S;
+    download(`zak-financial-backup-${stamp()}.json`, JSON.stringify({ exported_at: new Date().toISOString(), settings, accounts, items, periods, entries, transfers, loans, loan_payments: payments, payslips, goals, what_if_scenarios: whatIfScenarios, tax_claims: taxClaims }, null, 2), 'application/json');
+    const now = new Date().toISOString();
+    try { await q(sb.from('settings').upsert({ key: 'last_backup', value: now })); S.settings.last_backup = now; toast('Backup dimuat turun.'); } catch (_) {}
   }
   function exportCsv() {
     const cell = (s) => { const t = String(s ?? ''); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
@@ -1813,6 +2047,7 @@
   }
 
   // ---------- boot ----------
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
   if (!C.url || !C.key) { document.body.innerHTML = '<p style="padding:20px">config.js belum diisi.</p>'; return; }
   sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') showLogin(); });
   route();

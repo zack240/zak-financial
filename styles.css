@@ -310,3 +310,37 @@ ul.tight { margin: 0 0 12px; padding-left: 18px; display: flex; flex-direction: 
 .fs-opt.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
 .fs-opt.on span { color: var(--accent); }
 .fs-preview { border: 1px dashed var(--line); border-radius: 10px; padding: 12px 14px; background: var(--surface-2); }
+/* ---- Tetapan: kawalan pilihan ---- */
+.prow { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; padding-top: 12px; border-top: 1px solid var(--line); }
+.prow-l { flex: 1 1 220px; min-width: 0; }
+.prow select { width: auto; min-width: 160px; }
+.segc { display: inline-flex; flex-wrap: wrap; gap: 4px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 3px; }
+.segc button { appearance: none; border: 0; background: none; font: inherit; font-weight: 600; font-size: 0.875rem; color: var(--muted); padding: 6px 12px; border-radius: 8px; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; line-height: 1.2; }
+.segc button span { font-size: 0.6875rem; font-weight: 500; }
+.segc button.on { background: var(--surface); color: var(--accent); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.alert.okay { background: var(--accent-soft); color: var(--accent); }
+.payday-bar.due { border-color: var(--accent); background: var(--accent-soft); }
+.payday-bar.due b { color: var(--accent); }
+ol.tight { margin: 0 0 10px; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+
+/* ketumpatan Padat */
+html.compact .view { gap: 12px; padding-top: 14px; }
+html.compact .grid { gap: 10px; }
+html.compact .card { padding: 12px 14px; }
+html.compact .card-h { margin-bottom: 8px; }
+html.compact th, html.compact td { padding: 5px 8px; }
+html.compact .kpi .val { font-size: 1.25rem; }
+html.compact .citem, html.compact .relief { padding: 6px 0; }
+html.compact .tabs button, html.compact .nav-btn { padding: 7px 12px; }
+html.compact .stack { gap: 8px; }
+
+/* animasi */
+html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+@media (prefers-reduced-motion: reduce) {
+  html:not(.full-motion) *, html:not(.full-motion) *::before, html:not(.full-motion) *::after { transition: none !important; animation: none !important; }
+}
+
+/* kabur bila tukar app */
+body.away #view, body.away #dlg { filter: blur(14px); }
+body.away .amt { filter: blur(7px); }
