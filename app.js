@@ -1176,7 +1176,7 @@
         const extra = leftSched != null && bal != null && mon > 0 ? round2(leftSched * mon - bal) : null;
         return `<div class="card">
           <div class="card-h"><h2>${esc(l.name)}</h2><div class="row"><button class="btn ghost sm" data-edit-loan="${l.id}">Edit</button><button class="btn sm" data-pay="${l.id}">＋ Bayaran</button></div></div>
-          <div class="grid g3">
+          <div class="grid fit">
             <div class="kpi"><div class="lbl">Baki</div><div class="val">${bal == null ? '—' : amt(bal)}</div>${bi > 0 ? '<div class="sub">anggaran selepas penyata</div>' : ''}</div>
             <div class="kpi"><div class="lbl">Bulanan</div><div class="val">${l.monthly == null ? '—' : amt(l.monthly)}</div></div>
             <div class="kpi"><div class="lbl">Ansuran lagi</div><div class="val">${leftSched ?? leftBal ?? '—'}</div>
@@ -1574,7 +1574,7 @@
             <li>Takaful ${amt(tk.amt)} dari Rekod (${tk.months} bulan dah bayar${tk.missing ? ` + ${tk.missing} bulan anggaran` : ''})${tk.names.length ? `: ${tk.names.map(esc).join(', ')}` : ''}.</li>
             <li>Telco / internet ${amt(A.net.amt)}${cfg.internet ? '' : ' (tak dikira)'} (${A.net.names.map(esc).join(', ') || 'tiada item'}) → Gaya hidup. Bil internet atas nama sendiri sahaja; bayaran Device Contract telefon juga layak.</li>
           </ul>
-          <form id="taxCfgForm" class="grid g3">
+          <form id="taxCfgForm" class="grid fit">
             <label>Takaful masuk ke<select name="takaful">
               ${[['life', 'Insurans hayat (had 3k)'], ['medins', 'Insurans perubatan (had 4k)'], ['split', 'Bahagi dua'], ['off', 'Jangan kira']].map(([k, l]) => `<option value="${k}" ${cfg.takaful === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
             <label>Bahagian hayat setahun (RM)<input name="lifePart" type="number" step="0.01" min="0" value="${num(cfg.lifePart) || ''}" placeholder="jika Bahagi dua"></label>

@@ -297,3 +297,6 @@ ul.tight { margin: 0 0 12px; padding-left: 18px; display: flex; flex-direction: 
 .tax-top .pills { flex: 1 1 100%; }
 @media (min-width: 700px) { .tax-top .pills { flex: 1 1 auto; } }
 .relief .row .grow { min-width: 0; }
+/* grid ikut lebar kad (bukan skrin) - elak KPI bertindih dlm kad sempit */
+.fit { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.kpi .val { overflow-wrap: anywhere; }
