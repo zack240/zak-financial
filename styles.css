@@ -354,3 +354,5 @@ body.away .amt { filter: blur(7px); }
 .loan-docs { margin: 12px 0; padding-top: 10px; border-top: 1px solid var(--line); }
 .loan-docs .doc-row { margin-top: 6px; gap: 6px; flex-wrap: wrap; }
 .loan-docs .doc-row > span { min-width: 0; overflow-wrap: anywhere; }
+.sched-box td.wrap { white-space: normal; }
+.sched-box th { white-space: normal; }
