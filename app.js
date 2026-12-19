@@ -755,6 +755,15 @@
     return { mon, inst, totalInst, done, leftSched, leftBal, lastInst, extra };
   }
 
+  // dah tick ✓ dalam tab Rekod untuk bulan ym (YYYY-MM)? Item dipadankan ikut nama pinjaman (cth item "PTPTN" ↔ pinjaman "PTPTN")
+  function rekodPaid(l, ym) {
+    const key = String(l.name || '').trim().toLowerCase();
+    const p = key && S.periods.find((x) => x.month.slice(0, 7) === ym);
+    if (!p) return false;
+    const its = S.items.filter((i) => String(i.name || '').trim().toLowerCase() === key);
+    return S.entries.some((e) => e.period_id === p.id && e.status === 'done' && its.some((i) => i.id === e.item_id));
+  }
+
   // Ringkasan: bayaran pertama (tempoh 30 hari dari tarikh mula) + bayaran bulan semasa belum direkod
   function loanNudge() {
     const today = todayIso(), month = today.slice(0, 7);
@@ -775,7 +784,7 @@
       // ansuran dibayar lepas gaji masuk (minggu ke-4). Sebelum hari gaji bulan ni, yang patut dah dibayar = ansuran bulan lepas.
       const now = new Date(today + 'T00:00:00'), payThis = paydayIn(now.getFullYear(), now.getMonth());
       const due = now >= payThis ? month : isoOf(new Date(now.getFullYear(), now.getMonth() - 1, 1)).slice(0, 7);
-      if (due < l.start_date.slice(0, 7) || (l.end_date && due > l.end_date.slice(0, 7)) || pays.some((p) => p.paid_on.slice(0, 7) === due)) return '';
+      if (due < l.start_date.slice(0, 7) || (l.end_date && due > l.end_date.slice(0, 7)) || pays.some((p) => p.paid_on.slice(0, 7) === due) || rekodPaid(l, due)) return '';
       const owe = amt(sc.lastInst != null && sc.leftBal === 1 ? sc.lastInst : l.monthly);
       if (due === month) return `<div class="alert warn row payday-bar"><span class="grow"><b>${name}: ansuran ${monthLabel(due + '-01')} (${owe})</b> gaji dah masuk ~${fmtDate(isoOf(payThis))}, bayar sebelum hujung bulan.${risk}</span>${btn}</div>`;
       return `<div class="alert bad row payday-bar"><span class="grow"><b>${name}: ansuran ${monthLabel(due + '-01')} tiada rekod</b> (${owe}). Kalau dah bayar, rekod dengan tarikh sebenar. Kalau belum, bayar segera.${risk}</span>${btn}</div>`;
