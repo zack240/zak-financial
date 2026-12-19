@@ -355,3 +355,4 @@ body.away .amt { filter: blur(7px); }
 .loan-docs .doc-row { margin-top: 8px; }
 .loan-docs .doc-name { overflow-wrap: anywhere; margin-bottom: 4px; }
 .loan-docs .doc-row .row { gap: 6px; flex-wrap: wrap; }
+.sched-box .sched-row .r { text-align: right; flex: none; }
