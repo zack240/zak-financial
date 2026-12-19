@@ -1353,9 +1353,9 @@
     return `<div class="sched-box">
       <div class="sched-h"><b>Jadual ansuran</b>${l.ref_no ? `<span class="small">No. akaun <b>${esc(l.ref_no)}</b></span>` : ''}</div>
       <div class="small">Baki semasa <b>${amt(bal)}</b> · ${leftBal} ansuran · tamat <b>${fmtDate(rows.at(-1)[1])}</b></div>
-      <div class="tbl-wrap"><table><thead><tr><th>Tempoh bayar</th><th class="r">Bil</th><th class="r">Amaun</th><th class="r">Jumlah patut bayar</th></tr></thead><tbody>
-        ${rows.map(([a, b, n, m]) => { cum = round2(cum + n * m); return `<tr><td class="wrap">${fmtDate(a)} –<br>${fmtDate(b)}</td><td class="r">${n}</td><td class="r">${amt(m)}</td><td class="r"><b>${amt(cum)}</b></td></tr>`; }).join('')}
-      </tbody></table></div>
+      ${rows.map(([a, b, n, m]) => { cum = round2(cum + n * m); return `<div class="sched-row">
+        <div class="grow"><b>${n > 1 ? `${fmtDate(a)} – ${fmtDate(b)}` : fmtDate(a).replace(/^1 /, '') }</b><div class="small muted">${n} × ${amt(m)}</div></div>
+        <div class="r"><div class="small muted">Jumlah patut bayar</div><b>${amt(cum)}</b></div></div>`; }).join('')}
     </div>`;
   }
 
@@ -1369,8 +1369,8 @@
     const files = (data || []).filter((f) => f.id && f.name !== '.emptyFolderPlaceholder');
     if (!files.length) { box.textContent = 'Tiada dokumen.'; return; }
     box.classList.remove('muted');
-    box.innerHTML = files.map((f, i) => `<div class="row doc-row"><span class="grow">📄 ${esc(f.name.replace(/^\d+_/, ''))}</span>
-      <button class="btn ghost sm" type="button" data-doc-open="${i}">Buka</button><button class="btn ghost sm" type="button" data-doc-dl="${i}">Muat turun</button><button class="btn ghost sm danger" type="button" data-doc-del="${i}">✕</button></div>`).join('');
+    box.innerHTML = files.map((f, i) => `<div class="doc-row"><div class="doc-name">📄 ${esc(f.name.replace(/^\d+_/, ''))}</div><div class="row">
+      <button class="btn ghost sm" type="button" data-doc-open="${i}">Buka</button><button class="btn ghost sm" type="button" data-doc-dl="${i}">Muat turun</button><button class="btn ghost sm danger" type="button" data-doc-del="${i}">✕</button></div></div>`).join('');
     const path = (i) => `${LOAN_DOC_DIR(l)}/${files[i].name}`;
     const blob = async (i) => { const { data: b, error: e } = await sb.storage.from('receipts').download(path(i)); if (e) { toast('Gagal buka dokumen: ' + e.message, true); return null; } return b; };
     $$('[data-doc-open]', box).forEach((b) => (b.onclick = async () => {

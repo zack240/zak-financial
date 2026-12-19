@@ -349,10 +349,9 @@ body.away .amt { filter: blur(7px); }
 .sched-box { margin: 12px 0; padding: 12px 14px; border: 1px solid var(--accent); border-left-width: 4px; border-radius: 10px; background: var(--accent-soft); }
 .sched-box .sched-h { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; justify-content: space-between; margin-bottom: 4px; }
 .sched-box .sched-h > b { color: var(--accent); }
-.sched-box .tbl-wrap { margin-top: 8px; }
-.sched-box table { background: transparent; }
 .loan-docs { margin: 12px 0; padding-top: 10px; border-top: 1px solid var(--line); }
-.loan-docs .doc-row { margin-top: 6px; gap: 6px; flex-wrap: wrap; }
-.loan-docs .doc-row > span { min-width: 0; overflow-wrap: anywhere; }
-.sched-box td.wrap { white-space: normal; }
-.sched-box th { white-space: normal; }
+.sched-box .sched-row { display: flex; gap: 10px; align-items: flex-end; padding: 8px 0 0; margin-top: 8px; border-top: 1px solid var(--line); }
+.sched-box .sched-row .grow { min-width: 0; }
+.loan-docs .doc-row { margin-top: 8px; }
+.loan-docs .doc-name { overflow-wrap: anywhere; margin-bottom: 4px; }
+.loan-docs .doc-row .row { gap: 6px; flex-wrap: wrap; }
