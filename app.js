@@ -303,6 +303,7 @@
     const pvNow = planVsReality(inc, S.payslips[0] && round2(num(S.payslips[0].net)) === round2(inc) ? S.payslips[0].month : null);
     v.innerHTML = `
       ${diff < 0 ? `<div class="alert bad"><b>Peruntukan melebihi gaji sebanyak ${amt(-diff)}.</b> Jumlah item aktif ${amt(total)} berbanding pendapatan ${amt(inc)}. Kurangkan item atau ambil dari baki bulan lepas.</div>` : ''}
+      ${loanNudge()}
       ${paydayBar()}
       ${taxNudge()}
       ${backupNudge()}
@@ -362,6 +363,7 @@
         ${pvrHtml(pvNow)}
       </div>`;
     $$('.bar > i', v).forEach((i) => { i.style.width = i.dataset.w + '%'; });
+    $$('[data-nudge-pay]', v).forEach((b) => (b.onclick = () => payDialog(S.loans.find((l) => l.id === b.dataset.nudgePay))));
     $$('[data-advice-item]', v).forEach((b) => (b.onclick = () => itemDialog(null, JSON.parse(b.dataset.adviceItem))));
     // pintasan: buka tab Gaji + pemilih fail dalam klik yang sama (pemilih fail perlu gerak isyarat pengguna)
     $('#sumImportSlip', v).onclick = () => { $('#tabs button[data-view=gaji]').click(); $('#slipFile').click(); };
@@ -733,6 +735,44 @@
     const bal = bi >= 0 ? num(pays[bi].balance_after) - pays.slice(0, bi).reduce((s, p) => s + num(p.amount), 0)
       : (l.original_amount != null ? num(l.original_amount) - paid : null);
     return { pays, bi, paid, bal };
+  }
+
+  const addDaysIso = (iso, n) => { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const NO_INTEREST_RE = /jpa|jabatan perkhidmatan awam/i; // pinjaman tanpa faedah/ujrah
+
+  // jadual ansuran. Bayaran sebelum tarikh mula (cth bayaran awal) tak dikira sebagai ansuran.
+  // Beza jadual vs baki < 1 ansuran = ansuran akhir lebih kecil, bukan ujrah.
+  function loanSched(l, pays, bal) {
+    const mon = num(l.monthly);
+    const inst = l.start_date ? pays.filter((p) => p.paid_on >= l.start_date) : pays;
+    const totalInst = l.start_date && l.end_date ? monthsBetween(l.start_date, l.end_date) + 1 : null;
+    const done = bal != null && bal <= 0;
+    const leftSched = done ? 0 : totalInst != null ? Math.max(0, totalInst - inst.length) : null;
+    const leftBal = done ? 0 : bal != null && mon > 0 ? Math.ceil(round2(bal / mon)) : null;
+    const gap = !done && leftSched && bal != null && mon > 0 ? round2(leftSched * mon - bal) : null;
+    const lastInst = gap != null && gap > 0 && (gap < mon || NO_INTEREST_RE.test(`${l.name} ${l.provider || ''}`)) ? round2(bal - (leftBal - 1) * mon) : null;
+    const extra = gap != null && gap > 0 && lastInst == null ? gap : null;
+    return { mon, inst, totalInst, done, leftSched, leftBal, lastInst, extra };
+  }
+
+  // Ringkasan: bayaran pertama (tempoh 30 hari dari tarikh mula) + bayaran bulan semasa belum direkod
+  function loanNudge() {
+    const today = todayIso(), month = today.slice(0, 7);
+    return S.loans.filter((l) => l.active && num(l.monthly) > 0 && l.start_date).map((l) => {
+      const { pays, bal } = loanBal(l);
+      const sc = loanSched(l, pays, bal);
+      if (sc.done || (l.end_date && today > l.end_date && !(bal > 0))) return '';
+      const name = esc(l.name), btn = `<button class="btn sm" data-nudge-pay="${l.id}">＋ Bayaran</button>`;
+      const risk = NO_INTEREST_RE.test(`${l.name} ${l.provider || ''}`) ? ' Lewat lebih 30 hari: diskaun boleh ditarik balik dan jumlah pinjaman asal penuh boleh dituntut.' : '';
+      if (!sc.inst.length) {
+        const due = addDaysIso(l.start_date, 30), dTo = Math.round((new Date(due + 'T00:00:00') - new Date(today + 'T00:00:00')) / 86400000);
+        if (today < l.start_date && monthsBetween(today, l.start_date) > 1) return '';
+        const when = dTo < 0 ? `lewat ${-dTo} hari` : dTo === 0 ? 'hari ini' : `${dTo} hari lagi`;
+        return `<div class="alert ${today >= l.start_date ? 'bad' : 'warn'} row payday-bar"><span class="grow"><b>${name}: bayaran pertama ${amt(l.monthly)}</b> mula ${fmtDate(l.start_date)}, mesti masuk sebelum <b>${fmtDate(due)}</b> (${when}).${risk}</span>${btn}</div>`;
+      }
+      if (today < l.start_date || pays.some((p) => p.paid_on.slice(0, 7) === month)) return '';
+      return `<div class="alert warn row payday-bar"><span class="grow"><b>${name}: ansuran ${monthLabel(month + '-01')} belum direkod</b> (${amt(sc.lastInst != null && sc.leftBal === 1 ? sc.lastInst : l.monthly)}).${risk}</span>${btn}</div>`;
+    }).join('');
   }
 
   // kemajuan satu matlamat: { saved, target, monthly, need, eta, tone, status }
@@ -1251,21 +1291,18 @@
       <div class="grid g2">${S.loans.map((l) => {
         const { pays, bi, paid: paidTotal, bal } = loanBal(l);
         const pct = l.original_amount && bal != null ? Math.max(0, Math.min(100, (1 - bal / num(l.original_amount)) * 100)) : null;
-        const mon = num(l.monthly);
-        const totalInst = l.start_date && l.end_date ? monthsBetween(l.start_date, l.end_date) + 1 : null;
-        const leftSched = totalInst != null ? Math.max(0, totalInst - pays.length) : null;
-        const leftBal = bal != null && mon > 0 ? Math.ceil(round2(bal / mon)) : null;
-        const extra = leftSched != null && bal != null && mon > 0 ? round2(leftSched * mon - bal) : null;
+        const { mon, inst, totalInst, done, leftSched, leftBal, lastInst, extra } = loanSched(l, pays, bal);
         return `<div class="card">
           <div class="card-h"><h2>${esc(l.name)}</h2><div class="row"><button class="btn ghost sm" data-edit-loan="${l.id}">Edit</button><button class="btn sm" data-pay="${l.id}">＋ Bayaran</button></div></div>
           <div class="grid fit">
             <div class="kpi"><div class="lbl">Baki</div><div class="val">${bal == null ? '—' : amt(bal)}</div>${bi > 0 ? '<div class="sub">anggaran selepas penyata</div>' : ''}</div>
             <div class="kpi"><div class="lbl">Bulanan</div><div class="val">${l.monthly == null ? '—' : amt(l.monthly)}</div></div>
             <div class="kpi"><div class="lbl">Ansuran lagi</div><div class="val">${leftSched ?? leftBal ?? '—'}</div>
-              <div class="sub">${totalInst != null ? `${pays.length}/${totalInst} dah bayar · tamat ${fmtDate(l.end_date)}` : 'ikut baki'}</div></div>
+              <div class="sub">${done ? 'Langsai' : totalInst != null ? `${inst.length}/${totalInst} dah bayar · tamat ${fmtDate(l.end_date)}` : 'ikut baki'}</div></div>
           </div>
           ${pct != null ? `<div class="bar" style="margin-top:12px"><i data-w="${pct}"></i></div><div class="muted small">Baki turun ${Math.round(pct)}% dari ${rm(l.original_amount)} · ${pays.length} bayaran = ${rm(paidTotal)}</div>` : ''}
-          ${extra != null && extra > 0 ? `<p class="small warn">Ikut jadual, ${leftSched} × ${rm(mon)} = ${amt(leftSched * mon)}, iaitu ${amt(extra)} lebih dari baki (anggaran ujrah/kos). Kalau baki je dikira: ${leftBal} ansuran.</p>` : ''}
+          ${lastInst != null ? `<p class="small muted">Ikut baki: ${leftBal > 1 ? `${leftBal - 1} × ${amt(mon)} + ` : ''}ansuran akhir ${amt(lastInst)}${leftSched !== leftBal ? ` (${leftBal} ansuran, jadual ${leftSched})` : ''}.</p>` : ''}
+          ${extra != null ? `<p class="small warn">Ikut jadual, ${leftSched} × ${rm(mon)} = ${amt(leftSched * mon)}, iaitu ${amt(extra)} lebih dari baki (anggaran ujrah/kos). Kalau baki je dikira: ${leftBal} ansuran.</p>` : ''}
           ${l.notes ? `<p class="muted small">${esc(l.notes)}</p>` : ''}
           ${pays.length ? `<div class="tbl-wrap"><table><thead><tr><th>Tarikh</th><th class="r">Bayar</th><th class="r">Baki</th><th>Nota</th><th></th></tr></thead><tbody>
             ${pays.map((p) => `<tr><td>${fmtDate(p.paid_on)}</td><td class="r">${amt(p.amount)}</td><td class="r">${p.balance_after == null ? '' : amt(p.balance_after)}</td><td class="small">${esc(p.note || '')}</td>
@@ -1296,7 +1333,7 @@
   }
 
   function payDialog(l) {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayIso(); // tarikh tempatan (toISOString = UTC, salah sebelum 8 pagi)
     dialog(`<h2>Bayaran ${esc(l.name)}</h2>
       <div class="grid g2"><label>Tarikh<input name="paid_on" type="date" value="${today}" required></label><label>Amaun (RM)<input name="amount" type="number" step="0.01" min="0" value="${l.monthly ?? ''}" required></label></div>
       <label>Baki selepas bayar (ikut penyata, pilihan)<input name="balance_after" type="number" step="0.01"></label>
