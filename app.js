@@ -1320,6 +1320,9 @@
           ${lastInst != null ? `<p class="small muted">Ikut baki: ${leftBal > 1 ? `${leftBal - 1} × ${amt(mon)} + ` : ''}ansuran akhir ${amt(lastInst)}${leftSched !== leftBal ? ` (${leftBal} ansuran, jadual ${leftSched})` : ''}.</p>` : ''}
           ${extra != null ? `<p class="small warn">Ikut jadual, ${leftSched} × ${rm(mon)} = ${amt(leftSched * mon)}, iaitu ${amt(extra)} lebih dari baki (anggaran ujrah/kos). Kalau baki je dikira: ${leftBal} ansuran.</p>` : ''}
           ${l.notes ? `<p class="muted small">${esc(l.notes)}</p>` : ''}
+          ${loanSchedBox(l, { mon, inst, leftBal, lastInst }, bal)}
+          <div class="loan-docs"><div class="row"><b class="small grow">Dokumen</b><button class="btn ghost sm" type="button" data-add-doc="${l.id}">＋ Dokumen</button></div>
+            <div class="small muted" data-docs="${l.id}">Memuat…</div></div>
           ${pays.length ? `<div class="tbl-wrap"><table><thead><tr><th>Tarikh</th><th class="r">Bayar</th><th class="r">Baki</th><th>Nota</th><th></th></tr></thead><tbody>
             ${pays.map((p) => `<tr><td>${fmtDate(p.paid_on)}</td><td class="r">${amt(p.amount)}</td><td class="r">${p.balance_after == null ? '' : amt(p.balance_after)}</td><td class="small">${esc(p.note || '')}</td>
               <td class="r"><button class="btn ghost sm danger" data-del-pay="${p.id}">✕</button></td></tr>`).join('')}
@@ -1331,6 +1334,80 @@
     $$('[data-edit-loan]', v).forEach((b) => (b.onclick = () => loanDialog(S.loans.find((l) => l.id === b.dataset.editLoan))));
     $$('[data-pay]', v).forEach((b) => (b.onclick = () => payDialog(S.loans.find((l) => l.id === b.dataset.pay))));
     $$('[data-del-pay]', v).forEach((b) => (b.onclick = async () => { if (!confirm('Padam rekod bayaran ini?')) return; await q(sb.from('loan_payments').delete().eq('id', b.dataset.delPay)); await reload(); }));
+    $$('[data-add-doc]', v).forEach((b) => (b.onclick = () => loanDocDialog(S.loans.find((l) => l.id === b.dataset.addDoc))));
+    S.loans.forEach((l) => loadLoanDocs(l));
+  }
+
+  const lastDayIso = (ym1) => { const d = new Date(ym1 + 'T00:00:00'); d.setMonth(d.getMonth() + 1, 0); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+  // kotak jadual ansuran (macam Lampiran A surat): ansuran penuh + ansuran akhir lebih kecil, kiraan dari ansuran belum bayar
+  function loanSchedBox(l, sc, bal) {
+    const { mon, inst, leftBal, lastInst } = sc;
+    if (lastInst == null || !l.start_date || !(leftBal > 0) || bal == null) return '';
+    const first = addMonths(l.start_date, inst.length);
+    const rows = [];
+    if (leftBal > 1) rows.push([first, lastDayIso(addMonths(first, leftBal - 2)), leftBal - 1, mon]);
+    const lastM = addMonths(first, leftBal - 1);
+    rows.push([lastM, lastDayIso(lastM), 1, lastInst]);
+    let cum = 0;
+    return `<div class="sched-box">
+      <div class="sched-h"><b>Jadual ansuran</b>${l.ref_no ? `<span class="small">No. akaun <b>${esc(l.ref_no)}</b></span>` : ''}</div>
+      <div class="small">Baki semasa <b>${amt(bal)}</b> · ${leftBal} ansuran · tamat <b>${fmtDate(rows.at(-1)[1])}</b></div>
+      <div class="tbl-wrap"><table><thead><tr><th>Mula bayar</th><th>Jangkaan tamat</th><th class="r">Tempoh</th><th class="r">Amaun</th><th class="r">Jumlah</th><th class="r">Kumulatif</th></tr></thead><tbody>
+        ${rows.map(([a, b, n, m]) => { const tot = round2(n * m); cum = round2(cum + tot); return `<tr><td class="nowrap">${fmtDate(a)}</td><td class="nowrap">${fmtDate(b)}</td><td class="r">${n}</td><td class="r">${amt(m)}</td><td class="r">${amt(tot)}</td><td class="r"><b>${amt(cum)}</b></td></tr>`; }).join('')}
+      </tbody></table></div>
+    </div>`;
+  }
+
+  // dokumen pinjaman (cth surat tuntutan): disimpan dalam bucket peribadi 'receipts' di bawah loans/<id>/, tiada lajur DB
+  const LOAN_DOC_DIR = (l) => `loans/${l.id}`;
+  async function loadLoanDocs(l) {
+    const box = $(`[data-docs="${l.id}"]`);
+    if (!box) return;
+    const { data, error } = await sb.storage.from('receipts').list(LOAN_DOC_DIR(l), { limit: 50, sortBy: { column: 'created_at', order: 'desc' } });
+    if (error) { box.textContent = 'Gagal muat dokumen.'; return; }
+    const files = (data || []).filter((f) => f.id && f.name !== '.emptyFolderPlaceholder');
+    if (!files.length) { box.textContent = 'Tiada dokumen.'; return; }
+    box.classList.remove('muted');
+    box.innerHTML = files.map((f, i) => `<div class="row doc-row"><span class="grow">📄 ${esc(f.name.replace(/^\d+_/, ''))}</span>
+      <button class="btn ghost sm" type="button" data-doc-open="${i}">Buka</button><button class="btn ghost sm" type="button" data-doc-dl="${i}">Muat turun</button><button class="btn ghost sm danger" type="button" data-doc-del="${i}">✕</button></div>`).join('');
+    const path = (i) => `${LOAN_DOC_DIR(l)}/${files[i].name}`;
+    const blob = async (i) => { const { data: b, error: e } = await sb.storage.from('receipts').download(path(i)); if (e) { toast('Gagal buka dokumen: ' + e.message, true); return null; } return b; };
+    $$('[data-doc-open]', box).forEach((b) => (b.onclick = async () => {
+      const w = window.open('', '_blank'); // buka tab dulu (elak pop-up disekat)
+      const d = await blob(Number(b.dataset.docOpen)); if (!d) { w?.close(); return; }
+      const url = URL.createObjectURL(d);
+      if (w) w.location.href = url; else location.assign(url);
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    }));
+    $$('[data-doc-dl]', box).forEach((b) => (b.onclick = async () => {
+      const i = Number(b.dataset.docDl), d = await blob(i); if (!d) return;
+      const url = URL.createObjectURL(d), a = document.createElement('a');
+      a.href = url; a.download = files[i].name.replace(/^\d+_/, ''); document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    }));
+    $$('[data-doc-del]', box).forEach((b) => (b.onclick = async () => {
+      const i = Number(b.dataset.docDel);
+      if (!confirm(`Padam dokumen "${files[i].name.replace(/^\d+_/, '')}"?`)) return;
+      const { error: e } = await sb.storage.from('receipts').remove([path(i)]);
+      if (e) return toast('Gagal padam: ' + e.message, true);
+      toast('Dokumen dipadam.'); loadLoanDocs(l);
+    }));
+  }
+
+  function loanDocDialog(l) {
+    dialog(`<h2>Dokumen ${esc(l.name)}</h2>
+      <label>Fail (PDF / gambar, max 10MB)<input name="doc" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" required></label>
+      <p class="small muted">Disimpan dalam Storage peribadi (hanya kau boleh buka). Tak masuk backup JSON.</p>`, async (fd) => {
+      const file = fd.get('doc');
+      if (!file || !file.size) throw new Error('Pilih fail dulu.');
+      if (!RECEIPT_TYPES.includes(file.type)) throw new Error('Jenis fail tak disokong. Guna PDF, JPG, PNG atau WEBP.');
+      if (file.size > 10 * 1024 * 1024) throw new Error('Fail melebihi 10MB.');
+      const safe = file.name.replace(/[^\w.\-]+/g, '_').slice(-100);
+      const { error } = await sb.storage.from('receipts').upload(`${LOAN_DOC_DIR(l)}/${Date.now()}_${safe}`, file, { contentType: file.type, upsert: false });
+      if (error) throw new Error('Muat naik gagal: ' + error.message);
+      toast('Dokumen disimpan.'); loadLoanDocs(l);
+    });
   }
 
   function loanDialog(l) {

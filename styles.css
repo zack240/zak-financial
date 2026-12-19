@@ -344,3 +344,13 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
 /* kabur bila tukar app */
 body.away #view, body.away #dlg { filter: blur(14px); }
 body.away .amt { filter: blur(7px); }
+
+/* Pinjaman: kotak jadual ansuran + dokumen */
+.sched-box { margin: 12px 0; padding: 12px 14px; border: 1px solid var(--accent); border-left-width: 4px; border-radius: 10px; background: var(--accent-soft); }
+.sched-box .sched-h { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; justify-content: space-between; margin-bottom: 4px; }
+.sched-box .sched-h > b { color: var(--accent); }
+.sched-box .tbl-wrap { margin-top: 8px; }
+.sched-box table { background: transparent; }
+.loan-docs { margin: 12px 0; padding-top: 10px; border-top: 1px solid var(--line); }
+.loan-docs .doc-row { margin-top: 6px; gap: 6px; flex-wrap: wrap; }
+.loan-docs .doc-row > span { min-width: 0; overflow-wrap: anywhere; }
