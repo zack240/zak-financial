@@ -768,10 +768,17 @@
         const due = addDaysIso(l.start_date, 30), dTo = Math.round((new Date(due + 'T00:00:00') - new Date(today + 'T00:00:00')) / 86400000);
         if (today < l.start_date && monthsBetween(today, l.start_date) > 1) return '';
         const when = dTo < 0 ? `lewat ${-dTo} hari` : dTo === 0 ? 'hari ini' : `${dTo} hari lagi`;
-        return `<div class="alert ${today >= l.start_date ? 'bad' : 'warn'} row payday-bar"><span class="grow"><b>${name}: bayaran pertama ${amt(l.monthly)}</b> mula ${fmtDate(l.start_date)}, mesti masuk sebelum <b>${fmtDate(due)}</b> (${when}).${risk}</span>${btn}</div>`;
+        const sd = new Date(l.start_date + 'T00:00:00'), pay1 = isoOf(paydayIn(sd.getFullYear(), sd.getMonth()));
+        const plan = pay1 >= l.start_date && pay1 <= due ? ` Gaji masuk ~${fmtDate(pay1)}, bayar terus lepas tu.` : '';
+        return `<div class="alert ${today >= pay1 || dTo <= 3 ? 'bad' : 'warn'} row payday-bar"><span class="grow"><b>${name}: bayaran pertama ${amt(l.monthly)}</b> mula ${fmtDate(l.start_date)}, mesti masuk sebelum <b>${fmtDate(due)}</b> (${when}).${plan}${risk}</span>${btn}</div>`;
       }
-      if (today < l.start_date || pays.some((p) => p.paid_on.slice(0, 7) === month)) return '';
-      return `<div class="alert warn row payday-bar"><span class="grow"><b>${name}: ansuran ${monthLabel(month + '-01')} belum direkod</b> (${amt(sc.lastInst != null && sc.leftBal === 1 ? sc.lastInst : l.monthly)}).${risk}</span>${btn}</div>`;
+      // ansuran dibayar lepas gaji masuk (minggu ke-4). Sebelum hari gaji bulan ni, yang patut dah dibayar = ansuran bulan lepas.
+      const now = new Date(today + 'T00:00:00'), payThis = paydayIn(now.getFullYear(), now.getMonth());
+      const due = now >= payThis ? month : isoOf(new Date(now.getFullYear(), now.getMonth() - 1, 1)).slice(0, 7);
+      if (due < l.start_date.slice(0, 7) || (l.end_date && due > l.end_date.slice(0, 7)) || pays.some((p) => p.paid_on.slice(0, 7) === due)) return '';
+      const owe = amt(sc.lastInst != null && sc.leftBal === 1 ? sc.lastInst : l.monthly);
+      if (due === month) return `<div class="alert warn row payday-bar"><span class="grow"><b>${name}: ansuran ${monthLabel(due + '-01')} (${owe})</b> gaji dah masuk ~${fmtDate(isoOf(payThis))}, bayar sebelum hujung bulan.${risk}</span>${btn}</div>`;
+      return `<div class="alert bad row payday-bar"><span class="grow"><b>${name}: ansuran ${monthLabel(due + '-01')} tiada rekod</b> (${owe}). Kalau dah bayar, rekod dengan tarikh sebenar. Kalau belum, bayar segera.${risk}</span>${btn}</div>`;
     }).join('');
   }
 
