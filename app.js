@@ -1353,8 +1353,8 @@
     return `<div class="sched-box">
       <div class="sched-h"><b>Jadual ansuran</b>${l.ref_no ? `<span class="small">No. akaun <b>${esc(l.ref_no)}</b></span>` : ''}</div>
       <div class="small">Baki semasa <b>${amt(bal)}</b> · ${leftBal} ansuran · tamat <b>${fmtDate(rows.at(-1)[1])}</b></div>
-      <div class="tbl-wrap"><table><thead><tr><th>Mula bayar</th><th>Jangkaan tamat</th><th class="r">Tempoh</th><th class="r">Amaun</th><th class="r">Jumlah</th><th class="r">Kumulatif</th></tr></thead><tbody>
-        ${rows.map(([a, b, n, m]) => { const tot = round2(n * m); cum = round2(cum + tot); return `<tr><td class="nowrap">${fmtDate(a)}</td><td class="nowrap">${fmtDate(b)}</td><td class="r">${n}</td><td class="r">${amt(m)}</td><td class="r">${amt(tot)}</td><td class="r"><b>${amt(cum)}</b></td></tr>`; }).join('')}
+      <div class="tbl-wrap"><table><thead><tr><th>Tempoh bayar</th><th class="r">Bil</th><th class="r">Amaun</th><th class="r">Jumlah patut bayar</th></tr></thead><tbody>
+        ${rows.map(([a, b, n, m]) => { cum = round2(cum + n * m); return `<tr><td class="wrap">${fmtDate(a)} –<br>${fmtDate(b)}</td><td class="r">${n}</td><td class="r">${amt(m)}</td><td class="r"><b>${amt(cum)}</b></td></tr>`; }).join('')}
       </tbody></table></div>
     </div>`;
   }
