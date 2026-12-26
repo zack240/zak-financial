@@ -265,7 +265,11 @@
   function renderSummary(v) {
     const inc = income();
     const items = activeSelfItems();
-    const total = round2(items.reduce((s, i) => s + num(i.amount), 0));
+    // amaun sebenar bulan semasa (Rekod) ganti amaun asal item kalau diubah
+    const curP = S.periods[0];
+    const amtNow = (i) => { const e = curP && S.entries.find((x) => x.period_id === curP.id && x.item_id === i.id); return num(e?.amount ?? i.amount); };
+    const changedNow = (i) => round2(amtNow(i)) !== round2(num(i.amount));
+    const total = round2(items.reduce((s, i) => s + amtNow(i), 0));
     const diff = round2(inc - total);
     const sp = split();
     const saved = S.periods.reduce((s, p) => s + num(p.leftover), 0);
@@ -282,7 +286,7 @@
     // arah "baik" setiap bucket: komitmen & reward elok bawah sasaran, invest elok atas sasaran
     const GOOD_DIR = { komitmen: 'under', invest: 'over', reward: 'under' };
     const byBucket = Object.keys(BUCKETS).map((k) => {
-      const actual = round2(items.filter((i) => i.bucket === k).reduce((s, i) => s + num(i.amount), 0));
+      const actual = round2(items.filter((i) => i.bucket === k).reduce((s, i) => s + amtNow(i), 0));
       const target = round2(inc * num(sp[k]) / 100);
       const gap = round2(actual - target);
       const bad = GOOD_DIR[k] === 'under' ? gap > 0 : gap < 0;
@@ -295,7 +299,7 @@
 
     const accts = S.accounts.filter((a) => a.active).map((a) => {
       const its = items.filter((i) => i.account_id === a.id);
-      return { a, its, total: round2(its.reduce((s, i) => s + num(i.amount), 0)) };
+      return { a, its, total: round2(its.reduce((s, i) => s + amtNow(i), 0)) };
     }).filter((x) => x.its.length || x.a.balance_cap);
     const company = S.items.filter((i) => i.active && i.paid_by === 'company');
     const noAcct = items.filter((i) => !i.account_id);
@@ -309,7 +313,7 @@
       ${backupNudge()}
       <div class="grid g4">
         <div class="card kpi"><div class="lbl">Pendapatan bulanan</div><div class="val">${amt(inc)}</div><div class="sub">Gaji masuk ${esc(S.accounts.find((a) => /gaji/i.test(a.role || ''))?.code || '')}</div></div>
-        <div class="card kpi"><div class="lbl">Jumlah peruntukan</div><div class="val">${amt(total)}</div><div class="sub">${items.length} item aktif</div></div>
+        <div class="card kpi"><div class="lbl">Jumlah peruntukan</div><div class="val">${amt(total)}</div><div class="sub">${items.length} item aktif${curP && items.some(changedNow) ? ` · ikut Rekod ${monthLabel(curP.month)}` : ''}</div></div>
         <div class="card kpi"><div class="lbl">${diff < 0 ? 'Defisit' : 'Lebihan'} bulanan</div><div class="val ${diff < 0 ? 'bad' : 'good'}">${amt(diff)}</div><div class="sub">Pendapatan − peruntukan</div></div>
         <div class="card kpi"><div class="lbl">Simpanan terkumpul</div><div class="val">${amt(saved)}</div><div class="sub">Purata ${amt(avgSaved)} / bulan · ${closed.length} bulan</div></div>
       </div>
@@ -324,7 +328,7 @@
                 <span class="${b.bad ? b.tone : ''}">${amt(b.actual)}</span><span class="muted small">/ ${amt(b.target)}</span></div>
               <div class="bar"><i class="${b.bad ? (b.tone === 'bad' ? 'over' : 'warn') : ''}" data-w="${w}"></i></div>
               <div class="small ${b.tone === 'good' ? 'good' : b.tone}">${b.msg}</div>
-              ${b.k === 'invest' ? `<div class="small muted">${kindSplit(items).map(([l, n]) => `${l} ${rm(n)}`).join(' · ')}</div>` : ''}
+              ${b.k === 'invest' ? `<div class="small muted">${kindSplit(items, amtNow).map(([l, n]) => `${l} ${rm(n)}`).join(' · ')}</div>` : ''}
             </div>`;
           }).join('')}
           ${diff > 0 ? `<div class="bucket">
@@ -352,11 +356,11 @@
               <div class="row"><b class="grow">${esc(a.code)}</b><span class="muted small">${esc(a.role || '')}</span></div>
               <div class="total">${amt(total)}</div>
               ${a.balance_cap ? `<div class="small warn">Had simpanan ${amt(a.balance_cap)} — ${esc(a.cap_note || '')}</div>` : ''}
-              <ul>${its.map((i) => `<li><span>${esc(i.name)}</span>${amt(i.amount)}</li>`).join('')}</ul>
+              <ul>${its.map((i) => `<li><span>${esc(i.name)}${changedNow(i) ? ` <span class="muted small">(asal ${rm(i.amount)})</span>` : ''}</span>${amt(amtNow(i))}</li>`).join('')}</ul>
             </div>`).join('')}
         </div>
         ${noAcct.length ? `<p class="warn small">Item tanpa akaun: ${noAcct.map((i) => esc(i.name)).join(', ')}</p>` : ''}
-        ${company.length ? `<p class="muted small" style="margin-top:12px">Dibayar company (tak dikira): ${company.map((i) => `${esc(i.name)} ${amt(i.amount)}`).join(', ')}</p>` : ''}
+        ${company.length ? `<p class="muted small" style="margin-top:12px">Dibayar company (tak dikira): ${company.map((i) => `${esc(i.name)} ${amt(amtNow(i))}`).join(', ')}</p>` : ''}
       </div>
       <div class="card">
         <div class="card-h"><h2>Pelan ${byBucket.map((b) => b.pct).join('/')} vs Realiti</h2>${pvNow.canAdjust ? '<button class="btn primary sm" id="pvrAdjust">Laras Invest ke pelan</button>' : '<span class="muted small">Invest dah ikut pelan</span>'}</div>
@@ -372,10 +376,10 @@
   }
 
   // pecahan bucket invest ikut jenis: [[label, jumlah]]
-  function kindSplit(items) {
+  function kindSplit(items, amtOf = (i) => num(i.amount)) {
     const inv = items.filter((i) => i.bucket === 'invest');
-    const out = Object.entries(KINDS).map(([k, l]) => [l, round2(inv.filter((i) => i.kind === k).reduce((s, i) => s + num(i.amount), 0))]);
-    const none = round2(inv.filter((i) => !KINDS[i.kind]).reduce((s, i) => s + num(i.amount), 0));
+    const out = Object.entries(KINDS).map(([k, l]) => [l, round2(inv.filter((i) => i.kind === k).reduce((s, i) => s + amtOf(i), 0))]);
+    const none = round2(inv.filter((i) => !KINDS[i.kind]).reduce((s, i) => s + amtOf(i), 0));
     if (none) out.push(['Belum ditanda', none]);
     return out.filter(([, n]) => n);
   }
@@ -1078,14 +1082,14 @@
   }
 
   // ===== Pelan 70/20/10 vs Realiti =====
-  // Pelan = % peraturan x gaji bersih slip. Realiti = amaun item semasa (slip terkini) atau rekod bulan tu (slip lama).
+  // Pelan = % peraturan x gaji bersih slip. Realiti = amaun item semasa + amaun sebenar Rekod bulan tu (slip terkini), atau rekod bulan tu sahaja (slip lama).
   // Komitmen (bil tetap) & Self Reward kekal; hanya Invest boleh dilaras ikut pemberat ke pelan.
   function planVsReality(net, month) {
     const sp = split();
     const isLatest = !month || month === S.payslips[0]?.month;
-    const p = !isLatest ? S.periods.find((x) => x.month === month) : null;
+    const p = isLatest ? (S.periods.find((x) => x.month === (month || S.payslips[0]?.month)) || S.periods[0] || null) : S.periods.find((x) => x.month === month);
     const amtOf = (i) => { const e = p && S.entries.find((x) => x.period_id === p.id && x.item_id === i.id); return num(e ? (e.amount ?? i.amount) : i.amount); };
-    const items = p ? S.items.filter((i) => i.paid_by === 'self' && S.entries.some((e) => e.period_id === p.id && e.item_id === i.id)) : activeSelfItems();
+    const items = !isLatest && p ? S.items.filter((i) => i.paid_by === 'self' && S.entries.some((e) => e.period_id === p.id && e.item_id === i.id)) : activeSelfItems();
     const sumOf = (list, f = amtOf) => round2(list.reduce((s, i) => s + f(i), 0));
     const buckets = Object.keys(BUCKETS).map((k) => {
       const plan = round2(net * num(sp[k]) / 100), real = sumOf(items.filter((i) => i.bucket === k));
@@ -1102,7 +1106,7 @@
     }).filter((x) => x.real || x.after);
     const changes = (al?.rows || []).filter((r) => round2(r.newAmount) !== round2(num(r.item.amount)));
     const canAdjust = isLatest && changes.length > 0 && !(al.shortfall > 0 || al.unallocated > 0);
-    return { net, month, buckets, totalReal, left: round2(net - totalReal), leftAfter: round2(net - accts.reduce((s, x) => s + x.after, 0)), accts, changes, canAdjust, investPlan, hist: !!p, isLatest };
+    return { net, month, buckets, totalReal, left: round2(net - totalReal), leftAfter: round2(net - accts.reduce((s, x) => s + x.after, 0)), accts, changes, canAdjust, investPlan, hist: !isLatest && !!p, isLatest };
   }
 
   function pvrHtml(pv) {
