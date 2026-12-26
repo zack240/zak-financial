@@ -719,7 +719,7 @@
     $('#noteClose').onclick = () => d.close();
     $('#noteEdit').onclick = () => { d.close(); entryNoteDialog(p, item, e); };
     // klik luar popup (backdrop) = tutup; pendengar dibuang bila tutup supaya dialog borang lain tak terkesan
-    d.onclick = (ev) => { const r = d.getBoundingClientRect(); if (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom) d.close(); };
+    d.onclick = (ev) => { if (ev.target !== d) return; const r = d.getBoundingClientRect(); if (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom) d.close(); };
     d.addEventListener('close', () => { d.onclick = null; }, { once: true });
     d.showModal(); $('#noteClose').focus();
   }
