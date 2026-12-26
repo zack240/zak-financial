@@ -366,6 +366,7 @@
     $$('[data-nudge-pay]', v).forEach((b) => (b.onclick = () => payDialog(S.loans.find((l) => l.id === b.dataset.nudgePay))));
     $$('[data-advice-item]', v).forEach((b) => (b.onclick = () => itemDialog(null, JSON.parse(b.dataset.adviceItem))));
     // pintasan: buka tab Gaji + pemilih fail dalam klik yang sama (pemilih fail perlu gerak isyarat pengguna)
+    if ($('#sumQuickSlip', v)) $('#sumQuickSlip', v).onclick = () => quickSlipDialog(paydayStatus().monthIso);
     $('#sumImportSlip', v).onclick = () => { $('#tabs button[data-view=gaji]').click(); $('#slipFile').click(); };
     if ($('#pvrAdjust', v)) $('#pvrAdjust', v).onclick = () => { if (confirm(`Laras Invest ke pelan ${rm(pvNow.investPlan)}?\n\n${pvNow.changes.map((r) => `${r.item.name}: ${rm(r.item.amount)} → ${rm(r.newAmount)}`).join('\n')}\n\nKomitmen & Self Reward kekal. Rekod bulan lepas tak berubah.`)) adjustInvestToPlan(pvNow); };
   }
@@ -482,7 +483,9 @@
   }
   function paydayBar() {
     const p = paydayStatus(), last = S.payslips[0];
-    if (p.due) return `<div class="card row payday-bar due"><span class="grow"><b>Hari gaji!</b> <span class="small">${fmtDate(isoOf(p.date))}${p.daysAgo ? ` (${p.daysAgo} hari lepas)` : ''} · slip ${monthLabel(p.monthIso)} belum diimport. Import slip PDF, kemudian semak Pelan vs Realiti.</span></span><button class="btn primary sm" id="sumImportSlip">Import slip gaji (PDF)</button></div>`;
+    if (p.due) return `<div class="card row payday-bar due"><span class="grow"><b>Hari gaji!</b> <span class="small">${fmtDate(isoOf(p.date))}${p.daysAgo ? ` (${p.daysAgo} hari lepas)` : ''} · slip ${monthLabel(p.monthIso)} belum diimport. Import slip PDF, kemudian semak Pelan vs Realiti.</span></span><button class="btn sm" id="sumQuickSlip">Gaji dah masuk, slip belum ada</button><button class="btn primary sm" id="sumImportSlip">Import slip gaji (PDF)</button></div>`;
+    const cur = slipOf(p.monthIso);
+    if (isProvSlip(cur)) return `<div class="card row payday-bar due"><span class="grow"><b>Slip ${monthLabel(p.monthIso)} sementara ⏳</b> <span class="small">Gaji masuk bank ${amt(cur.net)}. Import slip PDF bila dapat untuk ganti angka sebenar.</span></span><button class="btn primary sm" id="sumImportSlip">Import slip gaji (PDF)</button></div>`;
     return `<div class="card row payday-bar"><span class="grow"><b>Gaji seterusnya</b> <span class="muted small">~${fmtDate(isoOf(p.date))} (${p.daysTo === 0 ? 'hari ini' : p.daysTo + ' hari lagi'})${p.slipDone ? ` · slip ${monthLabel(p.monthIso)} dah diimport ✓` : last ? ` · slip terakhir ${monthLabel(last.month)}` : ''}.</span></span><button class="btn ghost sm" id="sumImportSlip">Import slip gaji (PDF)</button></div>`;
   }
   function backupNudge() {
@@ -1477,6 +1480,46 @@
   }
 
   const SLIP_KEYS = [...SLIP_EARN, ...SLIP_DED, ...SLIP_ER].map(([k]) => k);
+  // slip sementara: gaji dah masuk bank tapi slip PDF belum dapat. Ditanda dengan nota, diganti bila PDF diimport.
+  const PROV_TAG = '⏳ Sementara';
+  function isProvSlip(s) { return !!s && String(s.note || '').startsWith(PROV_TAG); }
+  function quickSlipDialog(monthIso) {
+    const last = S.payslips[0];
+    if (!last) { toast('Belum ada slip lama untuk dijadikan asas. Guna ＋ Slip di tab Gaji.'); return; }
+    // angka tetap disalin dari slip terakhir; OT/cuti umum/komisen kosong
+    const base = { ...Object.fromEntries(SLIP_KEYS.map((k) => [k, num(last[k])])), overtime: 0, holiday: 0, commission: 0 };
+    const baseGross = round2(SLIP_EARN.reduce((t, [k]) => t + base[k], 0));
+    const baseNet = round2(baseGross - SLIP_DED.reduce((t, [k]) => t + base[k], 0));
+    dialog(`<h2>Gaji dah masuk, slip belum ada</h2>
+      <p class="muted small" style="margin-top:0">Isi amaun yang masuk bank. App buat slip sementara ⏳ guna angka tetap slip ${monthLabel(last.month)} (bersih biasa ${rm(baseNet)}). Bila slip PDF sampai, Import PDF akan ganti angka sebenar.</p>
+      <div class="grid g2"><label>Bulan<input name="month" type="month" value="${monthIso.slice(0, 7)}" required></label>
+        <label>Amaun masuk bank (RM)<input name="net" type="number" step="0.01" min="0.01" required></label></div>
+      <label>Nota<input name="note" maxlength="150" placeholder="Contoh: masuk 25 Dis, bukti screenshot bank"></label>
+      <p class="muted small" id="quickCalc"></p>`, async (fd) => {
+      const month = fd.get('month') + '-01';
+      if (slipOf(month)) throw new Error('Slip bulan ini dah wujud. Edit di tab Gaji.');
+      const net = round2(num(fd.get('net')));
+      if (!(net > 0)) throw new Error('Isi amaun yang masuk bank.');
+      const row = { ...base };
+      const diff = round2(net - baseNet);
+      // beza dengan gaji biasa: lebih → OT, kurang → potongan Lain (anggaran sahaja sampai slip sebenar)
+      if (diff > 0) row.overtime = diff; else if (diff < 0) row.other_deduction = round2(num(row.other_deduction) - diff);
+      row.gross = round2(SLIP_EARN.reduce((t, [k]) => t + num(row[k]), 0));
+      row.net = round2(row.gross - SLIP_DED.reduce((t, [k]) => t + num(row[k]), 0));
+      const extra = String(fd.get('note') || '').trim();
+      Object.assign(row, { position: last.position || null, note: `${PROV_TAG}: slip belum dapat${diff ? ` (beza ${diff > 0 ? '+' : '−'}${rm(Math.abs(diff))} dianggar ${diff > 0 ? 'OT' : 'potongan Lain'})` : ''}${extra ? ' · ' + extra : ''}`.slice(0, 200) });
+      await saveSlip(row, month, null);
+      await reload(); toast('Slip sementara disimpan · bersih ' + rm(row.net));
+      setTimeout(() => postSlipFlow(month), 0);
+    });
+    const form = $('#dlgForm');
+    form.elements.net.focus();
+    form.oninput = () => {
+      const d = round2(num(form.elements.net.value) - baseNet);
+      $('#quickCalc').innerHTML = !num(form.elements.net.value) ? '' : d === 0 ? 'Sama dengan gaji bersih biasa.'
+        : `Beza ${d > 0 ? '+' : '−'}${rm(Math.abs(d))} berbanding biasa, dianggar sebagai ${d > 0 ? 'OT' : 'potongan Lain'} sampai slip sebenar diimport.`;
+    };
+  }
 
   async function saveSlip(row, month, existing) {
     if (existing) await q(sb.from('payslips').update(row).eq('id', existing.id));
@@ -1553,13 +1596,14 @@
     const rowOf = (r) => {
       const ex = slipOf(r.month);
       return { ...Object.fromEntries(SLIP_KEYS.map((k) => [k, r[k]])), gross: r.gross, net: r.net, position: r.position || ex?.position || S.payslips[0]?.position || null,
-        note: r.unknown.length ? r.unknown.join('; ') : (ex?.note ?? null) };
+        note: r.unknown.length ? r.unknown.join('; ') : (isProvSlip(ex) ? null : ex?.note ?? null) };
     };
     const state = (r) => {
       if (r.error || !r.month) return { cls: 'bad', txt: 'Tak dapat baca format slip ini', can: false };
       if (!r.ok) return { cls: 'bad', txt: `Tak sepadan dengan slip (kasar ${rm(r.slip_gross)}, bersih ${rm(r.slip_net)}). Buka & semak.`, can: false };
       const ex = slipOf(r.month);
       if (!ex) return { cls: 'good', txt: 'Baru', can: true, on: true };
+      if (isProvSlip(ex)) return { cls: 'warn', txt: 'Ganti slip sementara ⏳', can: true, on: true };
       const same = SLIP_KEYS.concat('gross', 'net').every((k) => num(ex[k]) === num(r[k]));
       return same ? { cls: 'muted', txt: 'Dah ada, sama', can: false } : { cls: 'warn', txt: 'Dah ada, angka berbeza. Tick untuk ganti', can: true, on: false };
     };
