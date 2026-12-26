@@ -551,7 +551,7 @@
       ? `<h3><span><span class="dot"></span>Potong gaji · auto dari gaji kasar</span><span class="muted small">${amt(g.list.reduce((s, i) => s + num(entOf(i.id)?.amount ?? i.amount), 0))}</span></h3>
          <p class="muted small" style="margin:0 0 4px">${slip ? `Kasar ${rm(slip.gross)} → bersih ${rm(slip.net)}. ` : ''}Dah ditolak sebelum gaji masuk bank, jadi tak dikira dalam bajet gaji bersih.</p>`
       : `<h3><span><span class="dot"></span>${esc(g.a ? `${g.a.code} · ${g.a.role || ''}` : 'Tiada akaun')}</span>
-              <span class="muted small">${amt(g.list.reduce((s, i) => s + num(i.amount), 0))}</span></h3>`;
+              <span class="muted small">${amt(round2(g.list.reduce((s, i) => s + num(entOf(i.id)?.amount ?? i.amount), 0)))}</span></h3>`;
 
     body.innerHTML = `
       <div class="grid g4">
