@@ -621,8 +621,8 @@
     const its = S.items.filter((i) => i.active || S.entries.some((e) => e.item_id === i.id));
     const sym = (e) => {
       if (!e) return '';
-      // titik kecil atas kanan = ada nota (hover/tekan lama untuk baca)
-      const n = (cls, t) => e.note ? `<span class="${cls} has-note" title="${esc(e.note)}">${t}<i class="note-dot" aria-label="ada nota"></i></span>` : `<span class="${cls}">${t}</span>`;
+      // titik kecil atas kanan = ada nota; klik untuk popup nota
+      const n = (cls, t) => e.note ? `<button type="button" class="${cls} has-note" data-note-e="${e.id}" title="${esc(e.note)}">${t}<i class="note-dot" aria-label="ada nota"></i></button>` : `<span class="${cls}">${t}</span>`;
       if (e.status === 'done') return n('sym-done', '✓');
       if (e.status === 'skip') return n('sym-skip', '0');
       if (e.status === 'missed') return n('sym-missed', 'X');
@@ -636,7 +636,8 @@
         ${its.map((i) => `<tr><td><span class="dot" style="--acct:${esc(acct(i.account_id)?.color || '#999')}"></span>${esc(i.name)}</td><td class="amt-col"><span class="amt ${i.paid_by === 'company' ? 'muted' : ''}">${i.active ? rm(i.amount) : ''}</span></td>${dCell(i)}${ps.map((p) => `<td>${sym(S.entries.find((e) => e.period_id === p.id && e.item_id === i.id))}</td>`).join('')}</tr>`).join('')}
         <tr><td><b>Saving</b></td><td class="amt-col"></td>${dr ? '<td class="draft muted">—</td>' : ''}${ps.map((p) => `<td><b>${p.leftover === null ? '' : `<span class="amt">${Math.round(num(p.leftover))}</span>`}</b></td>`).join('')}</tr>
       </tbody></table></div>
-      <p class="muted small">✓ dah bayar · 0 tak bayar · X terlepas · Co company · ○ draf (bulan belum dibuka) · teks = nota asal sheet. Titik oren atas kanan = ada nota; hover untuk baca.</p></div>`;
+      <p class="muted small">✓ dah bayar · 0 tak bayar · X terlepas · Co company · ○ draf (bulan belum dibuka) · teks = nota asal sheet. Titik oren atas kanan = ada nota; klik untuk baca.</p></div>`;
+    $('[data-note-e]', body).forEach((b) => (b.onclick = () => noteView(S.entries.find((x) => x.id === b.dataset.noteE))));
     const w = $('table.matrix th', body)?.offsetWidth || 0;
     $$('table.matrix .amt-col', body).forEach((c) => { c.style.left = w + 'px'; });
   }
@@ -700,6 +701,24 @@
       if (!confirm(`Padam ${monthLabel(p.month)} berserta semua rekodnya? (Masih ada dalam audit log)`)) return;
       await q(sb.from('periods').delete().eq('id', p.id)); $('#dlg').close(); S.periodId = null; await reload();
     };
+  }
+
+  // popup baca nota rekod (dari Jadual penuh), dengan butang Edit
+  function noteView(e) {
+    if (!e) return;
+    const p = S.periods.find((x) => x.id === e.period_id), item = S.items.find((i) => i.id === e.item_id);
+    if (!p || !item) return;
+    const st = [...STATUS, { k: 'other', label: 'Lain' }].find((x) => x.k === e.status)?.label || 'Belum';
+    const amtTxt = e.amount != null && num(e.amount) !== num(item.amount) ? `${amt(e.amount)} <span class="muted small">(asal ${rm(item.amount)})</span>` : amt(e.amount ?? item.amount);
+    const d = $('#dlg'), f = $('#dlgForm');
+    f.innerHTML = `<h2>${esc(item.name)} · ${monthLabel(p.month)}</h2>
+      <p class="small" style="margin:0 0 8px">${esc(st)} · ${amtTxt}</p>
+      <div class="note-view">${esc(e.note || '')}</div>
+      <div class="dlg-actions"><button class="btn ghost" type="button" id="noteEdit">Edit</button><button class="btn primary" type="button" id="noteClose">Tutup</button></div>`;
+    f.oninput = null; f.onsubmit = (ev) => ev.preventDefault();
+    $('#noteClose').onclick = () => d.close();
+    $('#noteEdit').onclick = () => { d.close(); entryNoteDialog(p, item, e); };
+    d.showModal(); $('#noteClose').focus();
   }
 
   function entryNoteDialog(p, item, e) {

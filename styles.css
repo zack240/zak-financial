@@ -359,3 +359,5 @@ body.away .amt { filter: blur(7px); }
 /* Jadual penuh: titik nota atas kanan simbol */
 .has-note { position: relative; display: inline-block; cursor: help; }
 .note-dot { position: absolute; top: -2px; right: -7px; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
+button.has-note { background: none; border: 0; padding: 2px 4px; font-family: inherit; font-size: inherit; cursor: pointer; }
+.note-view { white-space: pre-wrap; word-break: break-word; padding: 10px 12px; border-radius: 8px; background: var(--warn-soft); border: 1px solid var(--line); font-size: 0.9375rem; }
