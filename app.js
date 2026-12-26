@@ -637,7 +637,7 @@
         <tr><td><b>Saving</b></td><td class="amt-col"></td>${dr ? '<td class="draft muted">—</td>' : ''}${ps.map((p) => `<td><b>${p.leftover === null ? '' : `<span class="amt">${Math.round(num(p.leftover))}</span>`}</b></td>`).join('')}</tr>
       </tbody></table></div>
       <p class="muted small">✓ dah bayar · 0 tak bayar · X terlepas · Co company · ○ draf (bulan belum dibuka) · teks = nota asal sheet. Titik oren atas kanan = ada nota; klik untuk baca.</p></div>`;
-    $('[data-note-e]', body).forEach((b) => (b.onclick = () => noteView(S.entries.find((x) => x.id === b.dataset.noteE))));
+    $$('[data-note-e]', body).forEach((b) => (b.onclick = () => noteView(S.entries.find((x) => x.id === b.dataset.noteE))));
     const w = $('table.matrix th', body)?.offsetWidth || 0;
     $$('table.matrix .amt-col', body).forEach((c) => { c.style.left = w + 'px'; });
   }
