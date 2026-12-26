@@ -1193,14 +1193,13 @@
           </div>
           <p class="muted small">${tg.mode === 'rule' ? `${num(split().invest)}% × gaji bersih ${rm(income())} (slip terkini).` : ''} ${tDiff ? `Berbanding sekarang: <b class="${tDiff < 0 ? 'warn' : ''}">${tDiff > 0 ? '+' : '−'}${rm(Math.abs(tDiff))}</b> ${tDiff < 0 ? '(pindah ke Belum diagih)' : '(diambil dari Belum diagih)'}.` : 'Sama dengan jumlah semasa.'}</p>
         </div>
-        <p class="muted small">Klik kotak untuk set pemberat (klik kotak 1 sekali lagi = 0). Amaun = pemberat ÷ jumlah pemberat semua item (<b>${al.weightTotal}</b>) × jumlah Invest sasaran (${amt(target)}). Pemberat 0 = tak diagih. Had minimum = perlindungan keras.</p>
-        <div class="tbl-wrap"><table><thead><tr><th>Item</th><th>Pemberat</th><th class="r">Amaun sekarang</th><th class="r">Ikut pemberat</th><th class="r">%</th><th>Had minimum (RM)</th></tr></thead><tbody>
+        <p class="muted small">Klik kotak untuk set pemberat (klik kotak 1 sekali lagi = 0). Amaun = pemberat ÷ jumlah pemberat semua item (<b>${al.weightTotal}</b>) × jumlah Invest sasaran (${amt(target)}). Pemberat 0 = tak diagih.</p>
+        <div class="tbl-wrap"><table><thead><tr><th>Item</th><th>Pemberat</th><th class="r">Amaun sekarang</th><th class="r">Ikut pemberat</th><th class="r">%</th></tr></thead><tbody>
           ${al.rows.map((r) => { const i = r.item; const differs = round2(r.newAmount) !== round2(num(i.amount)); return `<tr><td><b>${esc(i.name)}</b></td>
             <td><div class="wbox" role="group" aria-label="Pemberat ${esc(i.name)}: ${r.weight}/5">${[1, 2, 3, 4, 5].map((k) => `<button type="button" class="wb ${k <= r.weight ? 'on' : ''}" data-wi-w="${i.id}" data-k="${k}" data-cur="${r.weight}" title="${k}/5" aria-pressed="${k <= r.weight}">${k}</button>`).join('')}<span class="wnum">${r.weight}/5</span></div></td>
             <td class="r">${amt(i.amount)}</td>
             <td class="r ${differs ? '' : 'muted'}">${r.locked ? '<span class="muted small">dikunci</span>' : `${amt(r.newAmount)}${r.floored ? ' <span class="small warn">(had)</span>' : ''}`}</td>
-            <td class="r muted small">${target ? round2(r.newAmount / target * 100) : 0}%</td>
-            <td><input type="number" step="0.01" min="0" value="${num(i.wi_floor)}" data-wi-floor="${i.id}" style="width:90px" ${r.locked ? 'disabled' : ''}></td></tr>`; }).join('') || '<tr><td colspan="6" class="muted">Tiada item invest aktif.</td></tr>'}
+            <td class="r muted small">${target ? round2(r.newAmount / target * 100) : 0}%</td></tr>`; }).join('') || '<tr><td colspan="5" class="muted">Tiada item invest aktif.</td></tr>'}
         </tbody></table></div>
         ${al.shortfall > 0 ? `<div class="alert bad">Had minimum melebihi baki Invest — kurang ${amt(al.shortfall)}.</div>` : ''}
         ${al.unallocated > 0 ? `<div class="alert warn">Semua pemberat 0 — ${amt(al.unallocated)} tak diagih.</div>` : ''}
@@ -1229,7 +1228,6 @@
     };
     calcInput.oninput = paintCalc;
     paintCalc();
-    $$('[data-wi-floor]', v).forEach((inp) => (inp.onchange = () => q(sb.from('items').update({ wi_floor: Number(inp.value) || 0 }).eq('id', inp.dataset.wiFloor)).then(reload)));
     $$('[data-wi-w]', v).forEach((b) => (b.onclick = () => { const k = Number(b.dataset.k), cur = Number(b.dataset.cur); const w = k === 1 && cur === 1 ? 0 : k;
       q(sb.from('items').update({ wi_weight: w }).eq('id', b.dataset.wiW)).then(reload); }));
     const saveTarget = async (val) => { await q(sb.from('settings').upsert({ key: 'invest_target', value: val })); await reload(); };
