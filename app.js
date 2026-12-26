@@ -621,10 +621,12 @@
     const its = S.items.filter((i) => i.active || S.entries.some((e) => e.item_id === i.id));
     const sym = (e) => {
       if (!e) return '';
-      if (e.status === 'done') return `<span class="sym-done" title="${esc(e.note || '')}">✓</span>`;
-      if (e.status === 'skip') return '<span class="sym-skip">0</span>';
-      if (e.status === 'missed') return '<span class="sym-missed">X</span>';
-      if (e.status === 'company') return '<span class="sym-company">Co</span>';
+      // titik kecil atas kanan = ada nota (hover/tekan lama untuk baca)
+      const n = (cls, t) => e.note ? `<span class="${cls} has-note" title="${esc(e.note)}">${t}<i class="note-dot" aria-label="ada nota"></i></span>` : `<span class="${cls}">${t}</span>`;
+      if (e.status === 'done') return n('sym-done', '✓');
+      if (e.status === 'skip') return n('sym-skip', '0');
+      if (e.status === 'missed') return n('sym-missed', 'X');
+      if (e.status === 'company') return n('sym-company', 'Co');
       if (e.status === 'other') return `<span class="sym-other">${esc(e.note || '?')}</span>`;
       return '<span class="muted">·</span>';
     };
@@ -634,7 +636,7 @@
         ${its.map((i) => `<tr><td><span class="dot" style="--acct:${esc(acct(i.account_id)?.color || '#999')}"></span>${esc(i.name)}</td><td class="amt-col"><span class="amt ${i.paid_by === 'company' ? 'muted' : ''}">${i.active ? rm(i.amount) : ''}</span></td>${dCell(i)}${ps.map((p) => `<td>${sym(S.entries.find((e) => e.period_id === p.id && e.item_id === i.id))}</td>`).join('')}</tr>`).join('')}
         <tr><td><b>Saving</b></td><td class="amt-col"></td>${dr ? '<td class="draft muted">—</td>' : ''}${ps.map((p) => `<td><b>${p.leftover === null ? '' : `<span class="amt">${Math.round(num(p.leftover))}</span>`}</b></td>`).join('')}</tr>
       </tbody></table></div>
-      <p class="muted small">✓ dah bayar · 0 tak bayar · X terlepas · Co company · ○ draf (bulan belum dibuka) · teks = nota asal sheet. Hover ✓ untuk nota (cth "Pindahan gabung").</p></div>`;
+      <p class="muted small">✓ dah bayar · 0 tak bayar · X terlepas · Co company · ○ draf (bulan belum dibuka) · teks = nota asal sheet. Titik oren atas kanan = ada nota; hover untuk baca.</p></div>`;
     const w = $('table.matrix th', body)?.offsetWidth || 0;
     $$('table.matrix .amt-col', body).forEach((c) => { c.style.left = w + 'px'; });
   }

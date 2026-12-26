@@ -356,3 +356,6 @@ body.away .amt { filter: blur(7px); }
 .loan-docs .doc-name { overflow-wrap: anywhere; margin-bottom: 4px; }
 .loan-docs .doc-row .row { gap: 6px; flex-wrap: wrap; }
 .sched-box .sched-row .r { text-align: right; flex: none; }
+/* Jadual penuh: titik nota atas kanan simbol */
+.has-note { position: relative; display: inline-block; cursor: help; }
+.note-dot { position: absolute; top: -2px; right: -7px; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
