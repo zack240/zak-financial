@@ -361,3 +361,8 @@ body.away .amt { filter: blur(7px); }
 .note-dot { position: absolute; top: -2px; right: -7px; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
 button.has-note { background: none; border: 0; padding: 2px 4px; font-family: inherit; font-size: inherit; cursor: pointer; }
 .note-view { white-space: pre-wrap; word-break: break-word; padding: 10px 12px; border-radius: 8px; background: var(--warn-soft); border: 1px solid var(--line); font-size: 0.9375rem; }
+/* Log masuk: butang mata dalam medan kata laluan */
+.pass-wrap { position: relative; display: block; }
+.pass-wrap input { width: 100%; padding-right: 44px; }
+.pass-eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; display: grid; place-items: center; border: 0; background: none; color: var(--muted); cursor: pointer; border-radius: 8px; padding: 0; }
+.pass-eye:hover, .pass-eye:focus-visible { color: var(--ink); background: var(--line); }

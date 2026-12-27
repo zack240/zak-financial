@@ -16,7 +16,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Zak Financial">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="stylesheet" href="styles.css?v=25">
+<link rel="stylesheet" href="styles.css?v=26">
 </head>
 <body>
 
@@ -28,7 +28,7 @@
     <form id="loginForm" class="stack">
       <h1>Log masuk</h1>
       <label>Emel<input id="loginEmail" type="email" autocomplete="username" required></label>
-      <label>Kata laluan<input id="loginPass" type="password" autocomplete="current-password" required></label>
+      <label>Kata laluan<span class="pass-wrap"><input id="loginPass" type="password" autocomplete="current-password" required><button type="button" class="pass-eye" id="passToggle" aria-label="Tunjuk kata laluan" title="Tunjuk kata laluan"><svg class="ico"><use href="#i-eye"/></svg></button></span></label>
       <button class="btn primary" type="submit">Masuk</button>
       <p class="err" id="loginErr"></p>
     </form>
@@ -101,6 +101,6 @@
 <script src="vendor/supabase.js"></script>
 <script src="config.js?v=2"></script>
 <script src="payslip-parse.js?v=1"></script>
-<script src="app.js?v=49"></script>
+<script src="app.js?v=50"></script>
 </body>
 </html>

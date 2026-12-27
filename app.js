@@ -90,8 +90,18 @@
     $('#mfaCode').focus();
   }
 
+  // butang mata: tunjuk/sorok kata laluan sebelum log masuk
+  const setPassShown = (on) => {
+    $('#loginPass').type = on ? 'text' : 'password';
+    const t = on ? 'Sorok kata laluan' : 'Tunjuk kata laluan';
+    $('#passToggle').innerHTML = `<svg class="ico"><use href="#${on ? 'i-eyeoff' : 'i-eye'}"/></svg>`;
+    $('#passToggle').title = t; $('#passToggle').setAttribute('aria-label', t);
+  };
+  $('#passToggle').onclick = () => { setPassShown($('#loginPass').type === 'password'); $('#loginPass').focus(); };
+
   $('#loginForm').addEventListener('submit', async (e) => {
     e.preventDefault(); $('#loginErr').textContent = '';
+    setPassShown(false); // sentiasa sorok semula bila hantar
     const { error } = await sb.auth.signInWithPassword({ email: $('#loginEmail').value.trim(), password: $('#loginPass').value });
     $('#loginPass').value = '';
     if (error) { $('#loginErr').textContent = 'Log masuk gagal.'; return; }
